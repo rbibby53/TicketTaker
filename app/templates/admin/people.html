@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}People{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Administration</h1></div></div>
+{% include "admin/_nav.html" %}
+<div class="panel">
+  <form class="filters" method="get" action="/admin/people"><div class="f grow"><label for="q">Search</label><input type="search" id="q" name="q" value="{{ q }}" placeholder="Name or email"></div><button class="btn" type="submit">Search</button></form>
+  <div class="bd flush tablewrap">
+    <table class="list">
+      <thead><tr><th>Name</th><th>Email</th><th>Role</th><th class="hide-sm">Last sign-in</th><th>Settings</th></tr></thead>
+      <tbody>
+      {% for p in rows %}
+      <tr>
+        <td class="title">{{ p.label }}{% if p.username %}<div class="meta">{{ p.username }}</div>{% endif %}</td>
+        <td class="meta">{{ p.email or "—" }}</td>
+        <td>{% if p.is_admin %}<span class="badge plain">Admin</span>{% elif p.is_agent %}<span class="badge plain">Agent</span>{% elif p.sub %}<span class="meta">Requester</span>{% else %}<span class="meta">Contact (no account)</span>{% endif %}</td>
+        <td class="meta hide-sm nowrap">{{ p.last_login | local if p.last_login else "—" }}</td>
+        <td>
+          <form method="post" action="/admin/people/{{ p.id }}" class="actions">
+            <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="name" value="{{ p.name }}">
+            <label class="check mb0"><input type="checkbox" name="notify" {% if p.notify %}checked{% endif %}> Email</label>
+            {% if p.id != user.id %}<label class="check mb0"><input type="checkbox" name="is_active" {% if p.is_active %}checked{% endif %}> Active</label>{% else %}<input type="hidden" name="is_active" value="on">{% endif %}
+            <button class="btn small" type="submit">Save</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="ft muted">Agent and admin roles come from the <code>{{ s.oidc_agent_group or "agent" }}</code> and <code>{{ s.oidc_admin_group or "admin" }}</code> groups at sign-in. Change them in the identity provider.</div>
+</div>
+{% endblock %}

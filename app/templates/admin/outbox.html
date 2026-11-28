@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Outbox{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Administration</h1></div>
+  <form method="post" action="/admin/outbox/retry" class="actions"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Retry failed</button></form></div>
+{% include "admin/_nav.html" %}
+<div class="panel">
+  <form class="filters" method="get" action="/admin/outbox"><div class="f"><label for="status">Status</label>
+    <select id="status" name="status" data-autosubmit><option value="">Any</option>{% for s in ("queued", "sent", "failed", "skipped") %}<option {% if status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></div></form>
+  <div class="bd flush tablewrap">
+    <table class="list">
+      <thead><tr><th>Queued</th><th>To</th><th>Subject</th><th>Status</th><th class="hide-sm">Detail</th></tr></thead>
+      <tbody>
+      {% for m in rows %}
+      <tr>
+        <td class="meta nowrap">{{ m.created_at | local }}</td>
+        <td class="meta">{{ m.to_addr }}</td>
+        <td>{{ m.subject }}</td>
+        <td><span class="badge {{ {'sent': 'st-active', 'queued': 'st-new', 'failed': 'st-on_hold', 'skipped': 'st-closed'}[m.status] }}">{{ m.status }}</span></td>
+        <td class="meta hide-sm">{% if m.sent_at %}Sent {{ m.sent_at | local }}{% endif %}{% if m.last_error %}{{ m.last_error[:160] }} ({{ m.attempts }} tries){% endif %}</td>
+      </tr>
+      {% else %}<tr><td colspan="5" class="empty">Nothing here.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

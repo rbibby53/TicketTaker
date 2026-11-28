@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, err, uploader, guard_fields, requester_fields, level_picker with context %}
+{% block title %}Report an issue{% endblock %}
+{% block wrapclass %}narrow{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/">Home</a> / Report an issue</div>
+<div class="pagehead"><div><h1>Report an issue</h1><div class="sub">Tell us what isn't working. For new access or changes, use the <a href="/catalog">request catalog</a> instead.</div></div></div>
+
+{% if errors.get("_form") %}<div class="notice error" role="alert"><p>{{ errors["_form"] }}</p></div>{% endif %}
+
+<form class="panel" method="post" action="/report" enctype="multipart/form-data" {% if not user %}data-challenge="{{ challenge | tojson | forceescape }}"{% endif %}>
+  <div class="bd">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% if not user %}{{ guard_fields(ft) }}{{ requester_fields(values, errors) }}{% else %}
+    <p class="muted">Submitting as <strong>{{ user.label }}</strong>{% if user.email %} ({{ user.email }}){% endif %}.</p>{% endif %}
+
+    <div class="field {% if errors.get('title') %}has-err{% endif %}">
+      <label for="title" class="req">Short description</label>
+      <input type="text" id="title" name="title" maxlength="200" value="{{ values.get('title') or '' }}" required data-kb-suggest="kb-suggest" autocomplete="off">
+      <div class="help">One line, for example "Plex won't play anything on the living room TV".</div>
+      {{ err(errors, 'title') }}
+      <div class="suggest" id="kb-suggest" hidden><div class="hd">These articles might help</div><div class="items-out"></div></div>
+    </div>
+
+    <div class="field">
+      <label for="category_id">Category <span class="optional">optional</span></label>
+      <select id="category_id" name="category_id">
+        <option value="">Not sure</option>
+        {% for c in categories %}<option value="{{ c.id }}" {% if values.get('category_id') == (c.id|string) %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+      </select>
+    </div>
+
+    <div class="field {% if errors.get('description') %}has-err{% endif %}">
+      <label for="description" class="req">What's happening?</label>
+      <textarea id="description" name="description" maxlength="20000" required>{{ values.get('description') or '' }}</textarea>
+      <div class="help">What you expected, what happened instead, when it started, and any error messages.</div>
+      {{ err(errors, 'description') }}
+    </div>
+
+    {{ level_picker("impact", "Who is affected?", IMPACT_HELP, values.get('impact') or 3) }}
+    {{ level_picker("urgency", "How urgent is it?", URGENCY_HELP, values.get('urgency') or 3) }}
+
+    {{ uploader() }}
+
+    <div class="formfoot">
+      <button class="btn primary" type="submit">Submit</button>
+      <a class="btn" href="/">Cancel</a>
+      <span class="status" data-pow-status></span>
+    </div>
+    {% if not user %}<noscript><p class="err">This form needs JavaScript for its spam check.</p></noscript>{% endif %}
+  </div>
+</form>
+{% endblock %}

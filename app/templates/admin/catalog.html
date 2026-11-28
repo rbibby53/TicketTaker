@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block title %}Catalog{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Administration</h1></div><div class="actions"><a class="btn primary" href="/admin/catalog/new">{{ icon("plus") }} New item</a></div></div>
+{% include "admin/_nav.html" %}
+<div class="panel">
+  <div class="bd flush tablewrap">
+    <table class="list">
+      <thead><tr><th>Item</th><th>Section</th><th>Group</th><th>Fields</th><th>Who can use it</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for i in rows %}
+      <tr>
+        <td><a class="title" href="/admin/catalog/{{ i.id }}">{{ i.name }}</a><div class="meta">/catalog/{{ i.slug }}</div></td>
+        <td class="meta">{{ i.section }}</td>
+        <td class="meta">{{ i.group.name if i.group else "Default" }}</td>
+        <td class="meta">{{ i.fields | length }}</td>
+        <td class="meta">{{ "Anyone" if i.public else "Signed-in people" }}</td>
+        <td>{% if i.active %}<span class="badge st-active">Active</span>{% else %}<span class="badge st-closed">Retired</span>{% endif %}</td>
+      </tr>
+      {% else %}<tr><td colspan="6" class="empty">No catalog items.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

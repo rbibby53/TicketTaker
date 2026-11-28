@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block title %}{{ item.name if item else "New catalog item" }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/admin/catalog">Catalog</a> / {{ item.name if item else "New" }}</div>
+<div class="pagehead"><div><h1>{{ item.name if item else "New catalog item" }}</h1></div>
+  {% if item %}<div class="actions"><a class="btn" href="/catalog/{{ item.slug }}" target="_blank" rel="noopener">Preview form</a></div>{% endif %}</div>
+<form class="split wide-side" method="post" action="/admin/catalog/save">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ item.id if item else '' }}">
+  <div>
+    <section class="panel">
+      <div class="hd"><h2>Form fields</h2><div class="actions"><button class="btn small" type="button" id="fb-raw">Edit as JSON</button><button class="btn small primary" type="button" id="fb-add">{{ icon("plus") }} Add field</button></div></div>
+      <div class="bd">
+        <p class="muted">Questions asked on this item's form, in order. Every form also has "Additional details", "When do you need it?" and attachments.</p>
+        <div id="field-builder" data-types="{{ FIELD_TYPES | tojson | forceescape }}"></div>
+        <label class="sr-only" for="fields_json">Fields as JSON</label>
+        <textarea id="fields_json" name="fields_json" class="mono" hidden>{{ fields_json }}</textarea>
+      </div>
+    </section>
+  </div>
+  <aside class="panel sidebox">
+    <div class="hd"><h2>Item</h2></div>
+    <div class="bd">
+      <div class="field"><label for="name" class="req">Name</label><input type="text" id="name" name="name" maxlength="150" required value="{{ item.name if item else '' }}"></div>
+      <div class="field"><label for="slug">Address</label><input type="text" id="slug" name="slug" maxlength="80" value="{{ item.slug if item else '' }}" placeholder="made from the name"><div class="help">/catalog/&lt;address&gt;</div></div>
+      <div class="field"><label for="summary">Summary</label><input type="text" id="summary" name="summary" maxlength="300" value="{{ item.summary if item else '' }}"></div>
+      <div class="field"><label for="description">Instructions shown above the form</label><textarea id="description" name="description">{{ item.description if item else '' }}</textarea></div>
+      <div class="row">
+        <div class="field"><label for="section">Section</label><input type="text" id="section" name="section" maxlength="80" value="{{ item.section if item else 'General' }}"></div>
+        <div class="field"><label for="icon">Icon</label><select id="icon" name="icon">{% for k in ["request", "key", "globe", "laptop", "mail", "folder", "book", "user", "alert", "clock", "lock", "cog"] %}<option {% if (item.icon if item else 'request') == k %}selected{% endif %}>{{ k }}</option>{% endfor %}</select></div>
+      </div>
+      <div class="field"><label for="group_id">Assignment group</label><select id="group_id" name="group_id"><option value="">Default group</option>{% for g in groups %}<option value="{{ g.id }}" {% if item and item.group_id == g.id %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></div>
+      <div class="row">
+        <div class="field"><label for="default_urgency">Default urgency</label><select id="default_urgency" name="default_urgency">{% for k, v in LEVELS.items() %}<option value="{{ k }}" {% if (item.default_urgency if item else 3) == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="sort">Order</label><input type="number" id="sort" name="sort" value="{{ item.sort if item else 0 }}"></div>
+      </div>
+      <label class="check"><input type="checkbox" name="public" {% if not item or item.public %}checked{% endif %}> Anyone can use it (no sign-in)</label>
+      <label class="check"><input type="checkbox" name="active" {% if not item or item.active %}checked{% endif %}> Active (shown in the catalog)</label>
+    </div>
+    <div class="ft actions"><button class="btn primary" type="submit">Save</button><a class="btn" href="/admin/catalog">Cancel</a></div>
+  </aside>
+</form>
+{% endblock %}

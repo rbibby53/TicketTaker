@@ -1,0 +1,125 @@
+from functools import lru_cache
+from pathlib import Path
+from urllib.parse import urlparse
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from pydantic import field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    app_name: str = "TicketTaker"
+    base_url: str = "http://localhost:8000"
+    secret_key: str = ""
+    database_url: str = "sqlite:////data/tickettaker.db"
+    data_dir: str = "/data"
+    timezone: str = "America/New_York"
+
+    # OIDC sign-in (Authentik or any OpenID Connect provider)
+    oidc_issuer: str = ""
+    oidc_client_id: str = ""
+    oidc_client_secret: str = ""
+    oidc_scopes: str = "openid profile email"
+    oidc_agent_group: str = ""   # members work tickets and projects
+    oidc_admin_group: str = ""   # members also manage settings (admins are agents too)
+    oidc_allowed_group: str = ""  # optional extra gate; empty = whoever the provider lets through
+
+    # Outgoing mail (send only). Empty SMTP_HOST = mail is recorded in the outbox but not sent.
+    smtp_host: str = ""
+    smtp_port: int = 465
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_security: str = "ssl"  # ssl | starttls | none
+    smtp_timeout: int = 15
+    mail_from: str = "TicketTaker <tickets@example.com>"
+
+    # Uploads
+    max_upload_mb: int = 25
+    max_files_per_post: int = 10
+
+    # Public request form (no sign-in): anti-spam knobs
+    public_rate_per_hour: int = 5
+    public_rate_per_day: int = 20
+    pow_max_number: int = 60000
+
+    backup_hour: int = 3
+    backup_keep: int = 14
+
+    dev_mode: bool = False  # bypasses SSO: never expose
+    background_jobs: bool = True  # SLA timers, mail sending, auto-close, backups (tests turn it off)
+
+    @field_validator("base_url")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        return v.rstrip("/")
+
+    @field_validator("timezone")
+    @classmethod
+    def _tz(cls, v: str) -> str:
+        try:
+            ZoneInfo(v)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError(f"Unknown TIMEZONE {v!r}")
+        return v
+
+    @field_validator("smtp_security")
+    @classmethod
+    def _sec(cls, v: str) -> str:
+        v = v.lower().strip()
+        if v not in ("ssl", "starttls", "none"):
+            raise ValueError("SMTP_SECURITY must be ssl, starttls or none")
+        return v
+
+    @model_validator(mode="after")
+    def _check(self):
+        if not self.secret_key:
+            if self.dev_mode:
+                self.secret_key = "dev-only-insecure-key"
+            else:
+                raise ValueError("SECRET_KEY is required (e.g. `openssl rand -hex 32`).")
+        if not self.dev_mode and not (self.oidc_issuer and self.oidc_client_id):
+            raise ValueError("OIDC_ISSUER and OIDC_CLIENT_ID are required unless DEV_MODE=true.")
+        return self
+
+    @property
+    def oidc_metadata_url(self) -> str:
+        iss = self.oidc_issuer.rstrip("/")
+        return f"{iss}/.well-known/openid-configuration"
+
+    @property
+    def oidc_origin(self) -> str:
+        u = urlparse(self.oidc_issuer)
+        return f"{u.scheme}://{u.netloc}" if u.netloc else ""
+
+    @property
+    def base_host(self) -> str:
+        return urlparse(self.base_url).netloc.lower()
+
+    @property
+    def secure_cookies(self) -> bool:
+        return self.base_url.startswith("https://")
+
+    @property
+    def is_sqlite(self) -> bool:
+        return self.database_url.startswith("sqlite")
+
+    @property
+    def tz(self) -> ZoneInfo:
+        return ZoneInfo(self.timezone)
+
+    @property
+    def attachments_dir(self) -> Path:
+        p = Path(self.data_dir) / "attachments"
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+
+    @property
+    def mail_enabled(self) -> bool:
+        return bool(self.smtp_host)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

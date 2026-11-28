@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, tstate, due with context %}
+{% block title %}Tasks{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div><h1>Tasks</h1><div class="sub">{{ rows | length }} shown</div></div>
+  <div class="actions"><a class="btn primary" href="/tasks/new">{{ icon("plus") }} New task</a></div>
+</div>
+<div class="panel">
+  <form class="filters" method="get" action="/tasks">
+    <div class="f"><label for="who">Assigned to</label>
+      <select id="who" name="who" data-autosubmit>
+        <option value="me" {% if f.who == 'me' %}selected{% endif %}>Me</option><option value="" {% if f.who == '' %}selected{% endif %}>Anyone</option><option value="none" {% if f.who == 'none' %}selected{% endif %}>Unassigned</option>
+        {% for a in agents %}<option value="{{ a.id }}" {% if f.who == (a.id|string) %}selected{% endif %}>{{ a.label }}</option>{% endfor %}
+      </select></div>
+    <div class="f"><label for="state">State</label>
+      <select id="state" name="state" data-autosubmit><option value="open" {% if f.state == 'open' %}selected{% endif %}>Open</option><option value="all" {% if f.state == 'all' %}selected{% endif %}>Any</option>
+        {% for k, v in TASK_STATES.items() %}<option value="{{ k }}" {% if f.state == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="f"><label for="project">Project</label>
+      <select id="project" name="project" data-autosubmit><option value="">Any</option><option value="none" {% if f.project == 'none' %}selected{% endif %}>No project</option>
+        {% for p in projects %}<option value="{{ p.id }}" {% if f.project == (p.id|string) %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></div>
+    <noscript><button class="btn" type="submit">Apply</button></noscript>
+  </form>
+  {% if rows %}
+  <ul class="tasklist">
+    {% for k in rows %}
+    <li class="{{ 'done' if k.state == 'done' }}">
+      <form class="tick" method="post" action="/tasks/{{ k.number }}/state">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ request.url.path }}?{{ request.url.query }}">
+        <input type="hidden" name="state" value="{{ 'todo' if k.state == 'done' else 'done' }}">
+        <button class="tickbtn {{ 'on' if k.state == 'done' }}" type="submit" aria-label="{{ 'Mark not done' if k.state == 'done' else 'Mark done' }}: {{ k.title }}">{{ icon("check") }}</button>
+      </form>
+      <div class="t"><a href="/tasks/{{ k.number }}">{{ k.title }}</a>
+        <div class="meta">{{ k.number }}{% if k.project %} · <a href="/projects/{{ k.project.number }}">{{ k.project.name }}</a>{% endif %}{% if k.assignee and f.who != 'me' %} · {{ k.assignee.label }}{% endif %}{% if k.ticket %} · <a href="/tickets/{{ k.ticket.number }}">{{ k.ticket.number }}</a>{% endif %}</div></div>
+      {% if k.state not in ("todo", "done") %}{{ tstate(k.state) }}{% endif %}
+      <span class="meta nowrap">{{ due(k.due_date, today, k.state == 'done') }}</span>
+      <span class="prio p{{ k.priority }}">P{{ k.priority }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<div class="empty">No tasks here.</div>{% endif %}
+</div>
+{% endblock %}

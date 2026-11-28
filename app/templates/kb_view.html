@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, filelist with context %}
+{% block title %}{{ a.title }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/kb">Knowledge base</a> / <a href="/kb?cat={{ a.category | urlencode }}">{{ a.category }}</a> / {{ a.number }}</div>
+<div class="split">
+  <article class="panel">
+    <div class="bd">
+      <div class="pagehead mb0">
+        <div>
+          <h1>{{ a.title }}</h1>
+          <div class="sub">{{ a.number }} · Updated {{ a.updated_at | local("%b %-d, %Y") }}
+            {% if a.state != "published" %} · <span class="tag">{{ KB_STATES[a.state] }}</span>{% endif %}
+            {% if a.visibility != "public" %} · <span class="tag">{{ KB_VISIBILITY[a.visibility] }}</span>{% endif %}</div>
+        </div>
+        {% if user and user.is_agent %}<div class="actions"><a class="btn" href="/kb/{{ a.number }}/edit">Edit</a></div>{% endif %}
+      </div>
+    </div>
+    <div class="bd prose">{{ a.body | md }}</div>
+    {% if a.attachments %}<div class="bd">{{ filelist(a.attachments, True) }}</div>{% endif %}
+    <div class="ft">
+      {% if voted %}<span class="muted">Thanks for your feedback.</span>{% else %}
+      <form method="post" action="/kb/{{ a.number }}/helpful" class="actions">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <span class="muted">Was this helpful?</span>
+        <button class="btn small" type="submit" name="vote" value="yes">Yes</button>
+        <button class="btn small" type="submit" name="vote" value="no">No</button>
+      </form>{% endif %}
+    </div>
+  </article>
+  <aside>
+    <div class="panel">
+      <div class="hd"><h2>Still need help?</h2></div>
+      <div class="bd">
+        <p class="muted">If this didn't solve it, contact support.</p>
+        <div class="actions"><a class="btn primary" href="/report">Report an issue</a><a class="btn" href="/catalog">Submit a request</a></div>
+      </div>
+    </div>
+    {% if related %}
+    <div class="panel">
+      <div class="hd"><h2>Related articles</h2></div>
+      <ul class="linklist">{% for r in related %}<li><a href="/kb/{{ r.number }}">{{ r.title }}</a></li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    {% if user and user.is_agent %}
+    <div class="panel"><div class="bd"><dl class="facts">
+      <dt>Views</dt><dd>{{ a.views }}</dd><dt>Helpful</dt><dd>{{ a.helpful_yes }} yes, {{ a.helpful_no }} no</dd>
+      <dt>Author</dt><dd>{{ a.author.label if a.author else "System" }}</dd>
+    </dl></div></div>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

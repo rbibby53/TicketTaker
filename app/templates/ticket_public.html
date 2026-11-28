@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, state, prio, filelist, initials, uploader with context %}
+{% block title %}{{ t.number }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/">Home</a> / <a href="{{ '/my' if user else '/find' }}">My tickets</a> / {{ t.number }}</div>
+
+{% if new %}
+<div class="notice ok" role="status">
+  <div>
+    <p><strong>Submitted as {{ t.number }}.</strong> A confirmation email is on its way to {{ t.requester.email }}.</p>
+    {% if link and not user %}<p class="mt-s">You can also bookmark this private link to the ticket:</p>
+    <div class="actions mt-s"><input type="text" id="tlink" value="{{ link }}" readonly aria-label="Private ticket link"><button type="button" class="btn small" data-copy="tlink">{{ icon("copy") }} Copy</button></div>{% endif %}
+  </div>
+</div>
+{% endif %}
+
+<div class="split">
+  <div>
+    <div class="panel">
+      <div class="bd">
+        <div class="tickethead"><span class="num">{{ t.number }}</span>{{ state(t.state) }}</div>
+        <h1>{{ t.title }}</h1>
+        {% if t.catalog_item %}<p class="muted mb0">{{ t.catalog_item.name }}</p>{% endif %}
+      </div>
+      {% if t.variables %}
+      <div class="bd mt-s">
+        <dl class="facts">{% for v in t.variables %}<dt>{{ v.label }}</dt><dd>{{ v.value }}</dd>{% endfor %}</dl>
+      </div>
+      {% endif %}
+      {% if t.description %}<div class="bd prose desc">{{ t.description | md }}</div>{% endif %}
+      {% set first = t.attachments | selectattr("comment_id", "none") | list %}
+      {% if first %}<div class="bd">{{ filelist(first) }}</div>{% endif %}
+    </div>
+
+    {% if t.state == "resolved" %}
+    <div class="notice info mt">
+      <div>
+        <p><strong>This ticket is resolved.</strong> {{ RESOLUTION_CODES.get(t.resolution_code, "") }}</p>
+        {% if t.resolution_notes %}<div class="prose mt-s">{{ t.resolution_notes | md }}</div>{% endif %}
+        <p class="mt-s muted">If it's fixed, close it. If not, reopen it below and say what's still wrong. Resolved tickets close automatically after a few days.</p>
+      </div>
+    </div>
+    {% endif %}
+
+    <section class="panel mt" id="reply">
+      <div class="hd"><h2>Activity <span class="count">{{ timeline | length }}</span></h2></div>
+      {% if timeline %}
+      <ol class="timeline">
+        {% for c in timeline %}
+        <li id="c{{ c.id }}">
+          <div class="who">{{ initials(c.author) }}<strong>{{ c.author.label if c.author else portal.support_name }}</strong>
+            {% if c.author and c.author.is_agent %}<span class="tag">Support</span>{% endif %}<time datetime="{{ c.created_at.isoformat() }}Z">{{ c.created_at | local }}</time></div>
+          <div class="prose">{{ c.body | md }}</div>
+          {{ filelist(c.attachments) }}
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}<div class="empty">No replies yet. You'll get an email when there is one.</div>{% endif %}
+
+      {% if t.state not in ("closed", "cancelled") %}
+      <form class="composer" method="post" action="/t/{{ t.number }}/comment" enctype="multipart/form-data">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <div class="field">
+          <label for="body">{{ "What's still wrong?" if t.state == "resolved" else "Add a comment" }}</label>
+          <textarea id="body" name="body" maxlength="20000"></textarea>
+        </div>
+        {% if t.state != "resolved" %}{{ uploader() }}{% endif %}
+        <div class="formfoot">
+          {% if t.state == "resolved" %}
+            <button class="btn primary" type="submit" name="action" value="close">{{ icon("check") }} It's fixed, close it</button>
+            <button class="btn" type="submit" name="action" value="reopen">Reopen</button>
+          {% else %}
+            <button class="btn primary" type="submit" name="action" value="comment">Add comment</button>
+          {% endif %}
+        </div>
+      </form>
+      {% else %}
+      <div class="ft muted">This ticket is {{ STATES[t.state] | lower }}. Need more help? <a href="/report">Open a new ticket</a>.</div>
+      {% endif %}
+    </section>
+  </div>
+
+  <aside>
+    <div class="panel">
+      <div class="hd"><h2>Details</h2></div>
+      <div class="bd">
+        <dl class="facts">
+          <dt>Number</dt><dd class="mono">{{ t.number }}</dd>
+          <dt>Type</dt><dd>{{ KINDS[t.kind] }}</dd>
+          <dt>State</dt><dd>{{ STATES[t.state] }}{% if t.state == "on_hold" and t.hold_reason %} ({{ HOLD_REASONS.get(t.hold_reason, "") | lower }}){% endif %}</dd>
+          <dt>Priority</dt><dd>{{ prio(t.priority) }}</dd>
+          <dt>Opened</dt><dd>{{ t.created_at | local }}</dd>
+          <dt>Requester</dt><dd>{{ t.requester.label }}</dd>
+          {% if t.assignee %}<dt>Assigned to</dt><dd>{{ t.assignee.label }}</dd>{% elif t.group %}<dt>Team</dt><dd>{{ t.group.name }}</dd>{% endif %}
+          {% if t.resolved_at %}<dt>Resolved</dt><dd>{{ t.resolved_at | local }}</dd>{% endif %}
+        </dl>
+      </div>
+      {% if t.is_open %}
+      <div class="ft">
+        <form method="post" action="/t/{{ t.number }}/comment" class="inline">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <button class="btn small danger" type="submit" name="action" value="cancel" data-confirm="Cancel {{ t.number }}? The team will stop working on it.">Cancel this {{ "request" if t.kind == "request" else "ticket" }}</button>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+  </aside>
+</div>
+{% endblock %}

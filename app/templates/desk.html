@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, state, prio, slaflag, tstate, due with context %}
+{% block title %}Dashboard{% endblock %}
+
+{% macro tickettable(rows, empty, show_assignee=False) %}
+{% if rows %}
+<div class="tablewrap"><table class="list">
+  <thead><tr><th>Number</th><th>Short description</th><th>Priority</th><th>State</th>{% if show_assignee %}<th class="hide-sm">Assigned</th>{% endif %}<th class="hide-sm">Updated</th></tr></thead>
+  <tbody>
+  {% for t in rows %}
+  <tr>
+    <td class="num"><a href="/tickets/{{ t.number }}">{{ t.number }}</a></td>
+    <td><a class="title" href="/tickets/{{ t.number }}">{{ t.title }}</a> {{ slaflag(flags.get(t.id)) }}<div class="meta">{{ t.requester.label }}{% if t.group %} · {{ t.group.name }}{% endif %}</div></td>
+    <td>{{ prio(t.priority, True) }}</td>
+    <td class="nowrap">{{ state(t.state) }}</td>
+    {% if show_assignee %}<td class="meta hide-sm">{{ t.assignee.label if t.assignee else "—" }}</td>{% endif %}
+    <td class="meta nowrap hide-sm">{{ t.updated_at | ago }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}<div class="empty">{{ empty }}</div>{% endif %}
+{% endmacro %}
+
+{% block content %}
+<div class="pagehead">
+  <div><h1>Dashboard</h1><div class="sub">{{ today.strftime("%A, %B %-d") }}</div></div>
+  <div class="actions"><a class="btn" href="/tasks/new">{{ icon("plus") }} Task</a><a class="btn primary" href="/tickets/new">{{ icon("plus") }} New ticket</a></div>
+</div>
+
+<div class="grid four keep">
+  <a class="panel stat" href="/tickets?who=me"><div class="n">{{ mine | length }}</div><div class="l">Assigned to me</div></a>
+  <a class="panel stat" href="/tickets?who=none"><div class="n">{{ unassigned | length }}</div><div class="l">Unassigned</div></a>
+  <a class="panel stat {{ 'alert' if breached_n }}" href="/tickets?sla_f=breached"><div class="n">{{ breached_n }}</div><div class="l">SLA breached</div></a>
+  <div class="panel stat"><div class="n">{{ opened_7 }} / {{ resolved_7 }}</div><div class="l">Opened / resolved, last 7 days</div></div>
+</div>
+
+<div class="split mt">
+  <div>
+    <section class="panel">
+      <div class="hd"><h2>Assigned to me <span class="count">{{ mine | length }}</span></h2><a href="/tickets?who=me">View list</a></div>
+      <div class="bd flush">{{ tickettable(mine, "Nothing assigned to you.") }}</div>
+    </section>
+    <section class="panel">
+      <div class="hd"><h2>Unassigned in my groups <span class="count">{{ unassigned | length }}</span></h2><a href="/tickets?who=none">View list</a></div>
+      <div class="bd flush">{{ tickettable(unassigned, "The queue is empty.") }}</div>
+    </section>
+    {% if watch %}
+    <section class="panel">
+      <div class="hd"><h2>SLA attention <span class="count">{{ watch | length }}</span></h2></div>
+      <div class="bd flush">{{ tickettable(watch, "", True) }}</div>
+    </section>
+    {% endif %}
+  </div>
+  <aside>
+    <section class="panel">
+      <div class="hd"><h2>Open by state</h2></div>
+      <div class="bd">
+        <dl class="facts">
+          {% for s in ("new", "in_progress", "on_hold") %}<dt><a href="/tickets?state={{ s }}">{{ STATES[s] }}</a></dt><dd>{{ counts.get(s, 0) }}</dd>{% endfor %}
+        </dl>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="hd"><h2>My tasks <span class="count">{{ tasks | length }}</span></h2><a href="/tasks">All tasks</a></div>
+      {% if tasks %}
+      <ul class="linklist">
+        {% for k in tasks %}
+        <li><a href="/tasks/{{ k.number }}">{{ k.title }}</a>
+          <div class="meta">{{ k.number }}{% if k.project %} · {{ k.project.name }}{% endif %}{% if k.due_date %} · Due {{ due(k.due_date, today) }}{% endif %}</div></li>
+        {% endfor %}
+      </ul>
+      {% else %}<div class="empty">No open tasks.</div>{% endif %}
+    </section>
+    <section class="panel">
+      <div class="hd"><h2>Active projects</h2><a href="/projects">All projects</a></div>
+      {% if projects %}
+      <ul class="linklist">
+        {% for p in projects %}
+        {% set live = p.tasks | rejectattr("state", "equalto", "cancelled") | list %}
+        {% set done = live | selectattr("state", "equalto", "done") | list | length %}
+        <li><a href="/projects/{{ p.number }}">{{ p.name }}</a>
+          <div class="prog mt-s"><progress class="bar" max="{{ live | length or 1 }}" value="{{ done }}"></progress><span>{{ done }}/{{ live | length }}</span></div>
+          {% if p.due_date %}<div class="meta">Due {{ due(p.due_date, today) }}</div>{% endif %}</li>
+        {% endfor %}
+      </ul>
+      {% else %}<div class="empty">No active projects. <a href="/projects/new">Start one</a>.</div>{% endif %}
+    </section>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, pstate, due with context %}
+{% block title %}Projects{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div><h1>Projects</h1><div class="sub">Ongoing work, broken into tasks.</div></div>
+  <div class="actions"><a class="btn primary" href="/projects/new">{{ icon("plus") }} New project</a></div>
+</div>
+<div class="tabs"><a href="/projects" class="{{ 'on' if show == 'open' }}">Open</a><a href="/projects?show=all" class="{{ 'on' if show != 'open' }}">All</a></div>
+<div class="panel">
+  <div class="bd flush tablewrap">
+    {% if rows %}
+    <table class="list">
+      <thead><tr><th>Number</th><th>Name</th><th>State</th><th>Progress</th><th class="hide-sm">Owner</th><th class="hide-sm">Due</th></tr></thead>
+      <tbody>
+      {% for p, pr in rows %}
+      <tr>
+        <td class="num"><a href="/projects/{{ p.number }}">{{ p.number }}</a></td>
+        <td><a class="title" href="/projects/{{ p.number }}">{{ p.name }}</a>{% if p.description %}<div class="meta">{{ p.description | plain(100) }}</div>{% endif %}</td>
+        <td class="nowrap">{{ pstate(p.state) }}</td>
+        <td><div class="prog"><progress class="bar" max="{{ pr.total or 1 }}" value="{{ pr.done }}"></progress><span>{{ pr.done }}/{{ pr.total }}</span></div></td>
+        <td class="meta hide-sm">{{ p.owner.label if p.owner else "—" }}</td>
+        <td class="meta nowrap hide-sm">{{ due(p.due_date, today, p.state in ("done", "cancelled")) }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<div class="empty">No projects yet. <a href="/projects/new">Create the first one</a>.</div>{% endif %}
+  </div>
+</div>
+{% endblock %}

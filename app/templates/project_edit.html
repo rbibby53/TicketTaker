@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ p.number if p else "New project" }}{% endblock %}
+{% block wrapclass %}narrow{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/projects">Projects</a> / {{ p.number if p else "New" }}</div>
+<div class="pagehead"><div><h1>{{ "Edit " ~ p.number if p else "New project" }}</h1></div></div>
+<form class="panel" method="post" action="{{ '/projects/' ~ p.number ~ '/edit' if p else '/projects/new' }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="bd">
+    <div class="field"><label for="name" class="req">Name</label><input type="text" id="name" name="name" maxlength="200" required value="{{ p.name if p else '' }}"></div>
+    <div class="field"><label for="description">Description</label><textarea id="description" name="description" class="tall">{{ p.description if p else '' }}</textarea><div class="help">Goals, scope, links. Markdown supported.</div></div>
+    <div class="row">
+      <div class="field"><label for="state">State</label><select id="state" name="state">{% for k, v in PROJECT_STATES.items() %}<option value="{{ k }}" {% if (p.state if p else 'active') == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="owner_id">Owner</label><select id="owner_id" name="owner_id"><option value="">None</option>{% for a in agents %}<option value="{{ a.id }}" {% if (p.owner_id if p else user.id) == a.id %}selected{% endif %}>{{ a.label }}</option>{% endfor %}</select></div>
+    </div>
+    <div class="row">
+      <div class="field"><label for="start_date">Start date</label><input type="date" id="start_date" name="start_date" value="{{ p.start_date.isoformat() if p and p.start_date else '' }}"></div>
+      <div class="field"><label for="due_date">Due date</label><input type="date" id="due_date" name="due_date" value="{{ p.due_date.isoformat() if p and p.due_date else '' }}"></div>
+    </div>
+  </div>
+  <div class="ft actions"><button class="btn primary" type="submit">Save</button><a class="btn" href="{{ '/projects/' ~ p.number if p else '/projects' }}">Cancel</a></div>
+</form>
+{% endblock %}

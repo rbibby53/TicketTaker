@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, state, prio, slaflag with context %}
+{% block title %}Tickets{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div><h1>Tickets</h1><div class="sub">{{ total }} matching</div></div>
+  <div class="actions"><a class="btn primary" href="/tickets/new">{{ icon("plus") }} New ticket</a></div>
+</div>
+<div class="panel">
+  <form class="filters" method="get" action="/tickets">
+    <div class="f grow"><label for="q">Search</label><input type="search" id="q" name="q" value="{{ f.q }}" placeholder="Number, text, requester"></div>
+    <div class="f"><label for="state">State</label>
+      <select id="state" name="state" data-autosubmit>
+        <option value="open" {% if f.state == 'open' %}selected{% endif %}>All open</option>
+        <option value="all" {% if f.state == 'all' %}selected{% endif %}>Any state</option>
+        {% for k, v in STATES.items() %}<option value="{{ k }}" {% if f.state == k %}selected{% endif %}>{{ v }}</option>{% endfor %}
+      </select></div>
+    <div class="f"><label for="kind">Type</label>
+      <select id="kind" name="kind" data-autosubmit><option value="">Any</option>{% for k, v in KINDS.items() %}<option value="{{ k }}" {% if f.kind == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="f"><label for="who">Assigned to</label>
+      <select id="who" name="who" data-autosubmit>
+        <option value="">Anyone</option><option value="me" {% if f.who == 'me' %}selected{% endif %}>Me</option><option value="none" {% if f.who == 'none' %}selected{% endif %}>Unassigned</option>
+        {% for a in agents %}<option value="{{ a.id }}" {% if f.who == (a.id|string) %}selected{% endif %}>{{ a.label }}</option>{% endfor %}
+      </select></div>
+    <div class="f"><label for="group">Group</label>
+      <select id="group" name="group" data-autosubmit>
+        <option value="">Any</option><option value="mine" {% if f.group == 'mine' %}selected{% endif %}>My groups</option>
+        {% for g in groups %}<option value="{{ g.id }}" {% if f.group == (g.id|string) %}selected{% endif %}>{{ g.name }}</option>{% endfor %}
+      </select></div>
+    <div class="f"><label for="priority">Priority</label>
+      <select id="priority" name="priority" data-autosubmit><option value="">Any</option>{% for k, v in PRIORITIES.items() %}<option value="{{ k }}" {% if f.priority == (k|string) %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="f"><label for="sla_f">SLA</label>
+      <select id="sla_f" name="sla_f" data-autosubmit><option value="">Any</option><option value="breached" {% if f.sla_f == 'breached' %}selected{% endif %}>Breached</option></select></div>
+    <button class="btn" type="submit">Apply</button>
+  </form>
+  <div class="bd flush tablewrap">
+    {% if rows %}
+    <table class="list">
+      <thead><tr><th>Number</th><th>Short description</th><th>Priority</th><th>State</th><th class="hide-sm">Group</th><th class="hide-sm">Assigned to</th><th class="hide-sm">Updated</th></tr></thead>
+      <tbody>
+      {% for t in rows %}
+      <tr>
+        <td class="num"><a href="/tickets/{{ t.number }}">{{ t.number }}</a></td>
+        <td><a class="title" href="/tickets/{{ t.number }}">{{ t.title }}</a> {{ slaflag(flags.get(t.id)) }}<div class="meta">{{ t.requester.label }} · opened {{ t.created_at | ago }}</div></td>
+        <td>{{ prio(t.priority) }}</td>
+        <td class="nowrap">{{ state(t.state) }}</td>
+        <td class="meta hide-sm">{{ t.group.name if t.group else "—" }}</td>
+        <td class="meta hide-sm">{{ t.assignee.label if t.assignee else "—" }}</td>
+        <td class="meta nowrap hide-sm">{{ t.updated_at | ago }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<div class="empty">No tickets match these filters.</div>{% endif %}
+  </div>
+  {% if pages > 1 %}
+  <div class="pager">
+    Page {{ page }} of {{ pages }}
+    {% if page > 1 %}<a class="btn small" href="/tickets?{{ qs }}&page={{ page - 1 }}">Previous</a>{% endif %}
+    {% if page < pages %}<a class="btn small" href="/tickets?{{ qs }}&page={{ page + 1 }}">Next</a>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

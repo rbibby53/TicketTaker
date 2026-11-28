@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, tstate, filelist, initials, uploader, due with context %}
+{% block title %}{{ task.number }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/tasks">Tasks</a>{% if task.project %} / <a href="/projects/{{ task.project.number }}">{{ task.project.name }}</a>{% endif %} / {{ task.number }}</div>
+<div class="pagehead">
+  <div>
+    <div class="tickethead"><span class="num">{{ task.number }}</span>{{ tstate(task.state) }}<span class="prio p{{ task.priority }}">P{{ task.priority }}</span></div>
+    <h1>{{ task.title }}</h1>
+    <div class="sub">Created {{ task.created_at | local }}{% if task.created_by %} by {{ task.created_by.label }}{% endif %}{% if task.completed_at %} · Done {{ task.completed_at | local }}{% endif %}</div>
+  </div>
+  <div class="actions">
+    <form method="post" action="/tasks/{{ task.number }}/state" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      {% if task.state != "done" %}<button class="btn primary" type="submit" name="state" value="done">{{ icon("check") }} Mark done</button>
+      {% else %}<button class="btn" type="submit" name="state" value="todo">Reopen</button>{% endif %}
+    </form>
+  </div>
+</div>
+<div class="split wide-side">
+  <div>
+    <section class="panel">
+      <div class="hd"><h2>Notes</h2></div>
+      {% if task.description %}<div class="bd prose">{{ task.description | md }}</div>{% endif %}
+      <ol class="timeline">
+        {% for kind, when, item in timeline %}
+          {% if kind == "comment" %}
+          <li><div class="who">{{ initials(item.author) }}<strong>{{ item.author.label if item.author else "System" }}</strong><time>{{ item.created_at | local }}</time></div>
+            <div class="prose">{{ item.body | md }}</div>{{ filelist(item.attachments, True) }}</li>
+          {% else %}
+          <li class="event"><strong>{{ item.actor.label if item.actor else "System" }}</strong> · {{ item.text }} · {{ item.created_at | local }}</li>
+          {% endif %}
+        {% endfor %}
+      </ol>
+      <form class="composer" method="post" action="/tasks/{{ task.number }}/note" enctype="multipart/form-data">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <div class="field"><label for="body">Add a note</label><textarea id="body" name="body"></textarea></div>
+        {{ uploader("nfiles") }}
+        <button class="btn primary" type="submit">Add note</button>
+      </form>
+    </section>
+  </div>
+  <aside>
+    <form class="panel sidebox" method="post" action="/tasks/{{ task.number }}/edit">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="hd"><h2>Task</h2><button class="btn small primary" type="submit">Save</button></div>
+      <div class="bd">
+        <div class="field"><label for="title">Title</label><input type="text" id="title" name="title" maxlength="200" required value="{{ task.title }}"></div>
+        <div class="field"><label for="description">Description</label><textarea id="description" name="description">{{ task.description }}</textarea></div>
+        <div class="row">
+          <div class="field"><label for="state">State</label><select id="state" name="state">{% for k, v in TASK_STATES.items() %}<option value="{{ k }}" {% if task.state == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+          <div class="field"><label for="priority">Priority</label><select id="priority" name="priority">{% for k, v in PRIORITIES.items() %}<option value="{{ k }}" {% if task.priority == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+        </div>
+        <div class="field"><label for="assignee_id">Assigned to</label><select id="assignee_id" name="assignee_id"><option value="">Unassigned</option>{% for a in agents %}<option value="{{ a.id }}" {% if task.assignee_id == a.id %}selected{% endif %}>{{ a.label }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="due_date">Due date</label><input type="date" id="due_date" name="due_date" value="{{ task.due_date.isoformat() if task.due_date else '' }}"></div>
+        <div class="field"><label for="project_id">Project</label><select id="project_id" name="project_id"><option value="">None</option>{% for p in projects %}<option value="{{ p.id }}" {% if task.project_id == p.id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></div>
+        <div class="field mb0"><label for="ticket_number">Linked ticket</label><input type="text" id="ticket_number" name="ticket_number" value="{{ task.ticket.number if task.ticket else '' }}" placeholder="INC0001001">
+          {% if task.ticket %}<div class="help"><a href="/tickets/{{ task.ticket.number }}">{{ task.ticket.number }}: {{ task.ticket.title }}</a></div>{% endif %}</div>
+      </div>
+    </form>
+  </aside>
+</div>
+{% endblock %}

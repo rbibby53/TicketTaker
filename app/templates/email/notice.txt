@@ -1,0 +1,13 @@
+{{ heading }}
+
+{% for l in lines %}{{ l }}
+
+{% endfor %}{% if quote %}{% if quote_by %}{{ quote_by }} wrote:
+{% endif %}{% for ql in quote.splitlines() %}> {{ ql }}
+{% endfor %}
+{% endif %}{% for k, v in facts %}{{ k }}: {{ v }}
+{% endfor %}{% if button_url %}
+{{ button_label }}: {{ button_url }}
+{% endif %}
+--
+{{ footer or "This is an automated message from " ~ app_name ~ ". Replies to this address are not monitored; please respond through the ticket link." }}

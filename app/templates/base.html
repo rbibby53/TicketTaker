@@ -1,0 +1,65 @@
+{% from "_macros.html" import icon %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{% block title %}{{ portal.support_name }}{% endblock %} · {{ portal.support_name }}</title>
+<link rel="icon" href="/static/favicon.svg?v={{ V }}" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css?v={{ V }}">
+<script src="/static/app.js?v={{ V }}" defer></script>
+</head>
+<body>
+{% set agent = user and user.is_agent %}
+<header class="topbar">
+  <div class="wrap inner">
+    <a class="wordmark" href="{{ '/desk' if agent else '/' }}"><svg aria-hidden="true"><use href="/static/icons.svg?v={{ V }}#logo"></use></svg>{{ portal.support_name }}</a>
+    <nav class="mainnav" aria-label="Main">
+      {% if agent %}
+        <a href="/desk" class="{{ 'on' if path == '/desk' }}">Dashboard</a>
+        <a href="/tickets" class="{{ 'on' if path.startswith('/tickets') }}">Tickets</a>
+        <a href="/projects" class="{{ 'on' if path.startswith('/projects') }}">Projects</a>
+        <a href="/tasks" class="{{ 'on' if path.startswith('/tasks') }}">Tasks</a>
+        <a href="/kb" class="{{ 'on' if path.startswith('/kb') }}">Knowledge</a>
+        <a href="/" class="{{ 'on' if path in ('/', '/report', '/catalog') or path.startswith('/catalog/') }}">Portal</a>
+        {% if user.is_admin %}<a href="/admin" class="{{ 'on' if path.startswith('/admin') }}">Admin</a>{% endif %}
+      {% else %}
+        <a href="/" class="{{ 'on' if path == '/' }}">Home</a>
+        <a href="/report" class="{{ 'on' if path == '/report' }}">Report an issue</a>
+        <a href="/catalog" class="{{ 'on' if path.startswith('/catalog') }}">Request catalog</a>
+        <a href="/kb" class="{{ 'on' if path.startswith('/kb') }}">Knowledge base</a>
+        <a href="{{ '/my' if user else '/find' }}" class="{{ 'on' if path in ('/my', '/find') or path.startswith('/t/') }}">My tickets</a>
+      {% endif %}
+    </nav>
+    {% if agent %}
+    <form class="topsearch" action="/tickets" method="get" role="search">
+      <label class="sr-only" for="topq">Search tickets</label>
+      <input id="topq" type="search" name="q" placeholder="Search tickets" value="{{ request.query_params.get('q', '') if path == '/tickets' else '' }}">
+      <input type="hidden" name="state" value="all">
+    </form>
+    {% endif %}
+    <div class="usermenu">
+      {% if user %}
+        <span class="name">{{ user.label }}</span>
+        <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Sign out</button></form>
+      {% else %}
+        <a href="/login?next={{ path | urlencode }}">Sign in</a>
+      {% endif %}
+    </div>
+  </div>
+</header>
+{% block hero %}{% endblock %}
+<main>
+  <div class="wrap {% block wrapclass %}{% endblock %}">
+    {% if flash %}<div class="notice {{ 'error' if flash.kind == 'error' else 'ok' }}" role="status"><p>{{ flash.message }}</p></div>{% endif %}
+    {% block content %}{% endblock %}
+  </div>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <span>{{ portal.support_name }}</span>
+    <span><a href="/kb">Knowledge base</a> · <a href="/find">Find my tickets</a></span>
+  </div>
+</footer>
+</body>
+</html>

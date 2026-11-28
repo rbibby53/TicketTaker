@@ -1,0 +1,126 @@
+{% macro icon(name, cls="") -%}
+<svg class="icon {{ cls }}" aria-hidden="true"><use href="/static/icons.svg?v={{ V }}#{{ name }}"></use></svg>
+{%- endmacro %}
+
+{% macro state(s) -%}
+<span class="badge st-{{ s }}">{{ STATES.get(s, s) }}</span>
+{%- endmacro %}
+
+{% macro pstate(s) -%}
+<span class="badge st-{{ s }}">{{ PROJECT_STATES.get(s, s) }}</span>
+{%- endmacro %}
+
+{% macro tstate(s) -%}
+<span class="badge st-{{ s }}">{{ TASK_STATES.get(s, s) }}</span>
+{%- endmacro %}
+
+{% macro prio(p, short=False) -%}
+<span class="prio p{{ p }}">{{ ("P" ~ p) if short else PRIORITIES.get(p, p) }}</span>
+{%- endmacro %}
+
+{% macro slaflag(st) -%}
+{% if st == "breached" %}<span class="slaflag breached" title="SLA breached">SLA breached</span>
+{% elif st == "at_risk" %}<span class="slaflag at_risk" title="SLA at risk">SLA at risk</span>{% endif %}
+{%- endmacro %}
+
+{% macro initials(p) -%}
+{%- set n = (p.label if p else "?").split() -%}
+<span class="avatar" aria-hidden="true">{{ (n[0][0] ~ (n[-1][0] if n|length > 1 else "")) | upper }}</span>
+{%- endmacro %}
+
+{% macro err(errors, key) -%}
+{% if errors and errors.get(key) %}<div class="err">{{ errors[key] }}</div>{% endif %}
+{%- endmacro %}
+
+{% macro filelist(items, can_see_internal=False) -%}
+{% set shown = items if can_see_internal else items | rejectattr("internal") | list %}
+{% if shown %}
+<ul class="files">
+  {% for a in shown %}
+  <li><a href="/files/{{ a.id }}/{{ a.filename | urlencode }}" {% if a.content_type.startswith("image/") %}target="_blank" rel="noopener"{% endif %}>{{ icon("clip") }}{{ a.filename }} <small>{{ a.size | size }}</small></a></li>
+  {% endfor %}
+</ul>
+{% endif %}
+{%- endmacro %}
+
+{% macro uploader(id="files", label="Attachments") -%}
+<div class="field">
+  <label for="{{ id }}">{{ label }} <span class="optional">optional, up to {{ settings.max_files_per_post }} files, {{ settings.max_upload_mb }} MB each</span></label>
+  <input type="file" id="{{ id }}" name="files" multiple data-names="{{ id }}-names">
+  <div class="help" id="{{ id }}-names"></div>
+</div>
+{%- endmacro %}
+
+{% macro guard_fields(ft) -%}
+<input type="hidden" name="ft" value="{{ ft }}">
+<input type="hidden" name="pow" value="">
+<div class="hp" aria-hidden="true"><label for="website">Website</label><input type="text" id="website" name="website" tabindex="-1" autocomplete="off"></div>
+{%- endmacro %}
+
+{% macro requester_fields(values, errors, prefix="") -%}
+<div class="row">
+  <div class="field {% if errors.get(prefix ~ 'name') %}has-err{% endif %}">
+    <label for="name" class="req">Your name</label>
+    <input type="text" id="name" name="name" autocomplete="name" maxlength="200" value="{{ values.get(prefix ~ 'name') or '' }}" required>
+    {{ err(errors, prefix ~ 'name') }}
+  </div>
+  <div class="field {% if errors.get(prefix ~ 'email') %}has-err{% endif %}">
+    <label for="email" class="req">Email address</label>
+    <input type="email" id="email" name="email" autocomplete="email" maxlength="320" value="{{ values.get(prefix ~ 'email') or '' }}" required>
+    <div class="help">Updates and your private ticket link are sent here.</div>
+    {{ err(errors, prefix ~ 'email') }}
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro level_picker(name, legend, help_map, current) -%}
+<fieldset>
+  <legend>{{ legend }}</legend>
+  <div class="seg">
+    {% for n in [3, 2, 1] %}
+    <input type="radio" id="{{ name }}-{{ n }}" name="{{ name }}" value="{{ n }}" {% if (current|string) == (n|string) %}checked{% endif %}>
+    <label for="{{ name }}-{{ n }}"><strong>{{ LEVELS[n] }}</strong><span>{{ help_map[n] }}</span></label>
+    {% endfor %}
+  </div>
+</fieldset>
+{%- endmacro %}
+
+{% macro catalog_field(f, values, errors) -%}
+{% set key = "v_" ~ f.name %}
+{% set val = values.get(f.name) %}
+<div class="field {% if errors.get(f.name) %}has-err{% endif %}">
+  {% if f.type == "checkbox" %}
+    <label class="check"><input type="checkbox" name="{{ key }}" {% if val %}checked{% endif %}> <span class="{% if f.required %}req{% endif %}">{{ f.label }}</span></label>
+  {% elif f.type in ("radio", "multi") %}
+    <fieldset>
+      <legend class="{% if f.required %}req{% endif %}">{{ f.label }}</legend>
+      <div class="choices">
+      {% for o in f.options %}
+        <label class="check"><input type="{{ 'radio' if f.type == 'radio' else 'checkbox' }}" name="{{ key }}" value="{{ o }}"
+          {% if (f.type == 'radio' and val == o) or (f.type == 'multi' and val and o in val) %}checked{% endif %}> {{ o }}</label>
+      {% endfor %}
+      </div>
+    </fieldset>
+  {% else %}
+    <label for="{{ key }}" class="{% if f.required %}req{% endif %}">{{ f.label }}</label>
+    {% if f.type == "textarea" %}
+      <textarea id="{{ key }}" name="{{ key }}" maxlength="8000" {% if f.required %}required{% endif %}>{{ val or "" }}</textarea>
+    {% elif f.type == "select" %}
+      <select id="{{ key }}" name="{{ key }}" {% if f.required %}required{% endif %}>
+        <option value="">Select…</option>
+        {% for o in f.options %}<option {% if val == o %}selected{% endif %}>{{ o }}</option>{% endfor %}
+      </select>
+    {% else %}
+      <input id="{{ key }}" name="{{ key }}" maxlength="500" value="{{ val or '' }}" {% if f.required %}required{% endif %}
+        type="{{ {'number': 'number', 'date': 'date', 'email': 'email', 'url': 'url'}.get(f.type, 'text') }}"
+        {% if f.type == 'number' %}step="any"{% endif %}>
+    {% endif %}
+  {% endif %}
+  {% if f.help %}<div class="help">{{ f.help }}</div>{% endif %}
+  {{ err(errors, f.name) }}
+</div>
+{%- endmacro %}
+
+{% macro due(d, today, done=False) -%}
+{% if d %}<span class="{% if not done and d < today %}overdue{% endif %}">{{ d | day }}</span>{% else %}<span class="faint">—</span>{% endif %}
+{%- endmacro %}

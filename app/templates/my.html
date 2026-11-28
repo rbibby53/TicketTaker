@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "_macros.html" import state, prio with context %}
+{% block title %}My tickets{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div><h1>My tickets</h1><div class="sub">Tickets you opened or that were opened for you.</div></div>
+  <div class="actions"><a class="btn" href="/catalog">Submit a request</a><a class="btn primary" href="/report">Report an issue</a></div>
+</div>
+<div class="tabs"><a href="/my" class="{{ 'on' if show != 'all' }}">Open and resolved</a><a href="/my?show=all" class="{{ 'on' if show == 'all' }}">All</a></div>
+<div class="panel">
+  <div class="bd flush tablewrap">
+    {% if rows %}
+    <table class="list">
+      <thead><tr><th>Number</th><th>Short description</th><th>State</th><th class="hide-sm">Opened</th><th class="hide-sm">Updated</th></tr></thead>
+      <tbody>
+      {% for t in rows %}
+      <tr>
+        <td class="num"><a href="/t/{{ t.number }}">{{ t.number }}</a></td>
+        <td class="title"><a href="/t/{{ t.number }}">{{ t.title }}</a></td>
+        <td class="nowrap">{{ state(t.state) }}</td>
+        <td class="meta nowrap hide-sm">{{ t.created_at | local("%b %-d, %Y") }}</td>
+        <td class="meta nowrap hide-sm">{{ t.updated_at | ago }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<div class="empty">Nothing here yet.</div>{% endif %}
+  </div>
+</div>
+{% endblock %}

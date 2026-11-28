@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, pstate, state, due with context %}
+{% block title %}{{ p.name }}{% endblock %}
+
+{% macro taskrow(k) %}
+<li class="{{ 'done' if k.state == 'done' }}">
+  <form class="tick" method="post" action="/tasks/{{ k.number }}/state">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="/projects/{{ p.number }}">
+    <input type="hidden" name="state" value="{{ 'todo' if k.state == 'done' else 'done' }}">
+    <button class="tickbtn {{ 'on' if k.state == 'done' }}" type="submit" title="{{ 'Mark not done' if k.state == 'done' else 'Mark done' }}" aria-label="{{ 'Mark not done' if k.state == 'done' else 'Mark done' }}: {{ k.title }}">{{ icon("check") }}</button>
+  </form>
+  <div class="t"><a href="/tasks/{{ k.number }}">{{ k.title }}</a>
+    <div class="meta">{{ k.number }}{% if k.assignee %} · {{ k.assignee.label }}{% endif %}{% if k.due_date %} · Due {{ due(k.due_date, today, k.state == 'done') }}{% endif %}{% if k.ticket %} · {{ k.ticket.number }}{% endif %}</div></div>
+  <span class="prio p{{ k.priority }}">P{{ k.priority }}</span>
+</li>
+{% endmacro %}
+
+{% block content %}
+<div class="crumbs"><a href="/projects">Projects</a> / {{ p.number }}</div>
+<div class="pagehead">
+  <div>
+    <div class="tickethead"><span class="num">{{ p.number }}</span>{{ pstate(p.state) }}</div>
+    <h1>{{ p.name }}</h1>
+    <div class="sub">{% if p.owner %}Owner {{ p.owner.label }} · {% endif %}{% if p.start_date %}Started {{ p.start_date | day }} · {% endif %}{% if p.due_date %}Due {{ due(p.due_date, today, p.state in ('done', 'cancelled')) }}{% else %}No due date{% endif %}</div>
+  </div>
+  <div class="actions"><a class="btn" href="/projects/{{ p.number }}/edit">Edit project</a></div>
+</div>
+
+<div class="split">
+  <div>
+    <section class="panel">
+      <div class="hd"><h2>Tasks</h2><div class="prog w-auto"><progress class="bar" max="{{ prog.total or 1 }}" value="{{ prog.done }}"></progress><span>{{ prog.done }} of {{ prog.total }} done</span></div></div>
+      {% for s in ("in_progress", "blocked", "todo") %}
+        {% if groups[s] %}
+        <div class="bd mb0"><span class="kindlbl">{{ TASK_STATES[s] }} · {{ groups[s] | length }}</span></div>
+        <ul class="tasklist">{% for k in groups[s] %}{{ taskrow(k) }}{% endfor %}</ul>
+        {% endif %}
+      {% endfor %}
+      {% if not (groups.todo or groups.in_progress or groups.blocked) %}<div class="empty">No open tasks.</div>{% endif %}
+      <form class="quickadd" method="post" action="/tasks/new">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="project_id" value="{{ p.id }}"><input type="hidden" name="back" value="/projects/{{ p.number }}">
+        <label class="sr-only" for="qa-title">New task</label><input type="text" id="qa-title" name="title" placeholder="Add a task" required maxlength="200">
+        <label class="sr-only" for="qa-who">Assignee</label><select id="qa-who" name="assignee_id"><option value="">Unassigned</option>{% for a in agents %}<option value="{{ a.id }}" {% if a.id == user.id %}selected{% endif %}>{{ a.label }}</option>{% endfor %}</select>
+        <label class="sr-only" for="qa-due">Due</label><input type="date" id="qa-due" name="due_date">
+        <button class="btn" type="submit">{{ icon("plus") }} Add</button>
+      </form>
+    </section>
+
+    {% if groups.done or groups.cancelled %}
+    <details class="panel">
+      <summary class="hd"><h2>Completed <span class="count">{{ (groups.done | length) + (groups.cancelled | length) }}</span></h2></summary>
+      <ul class="tasklist">{% for k in groups.done + groups.cancelled %}{{ taskrow(k) }}{% endfor %}</ul>
+    </details>
+    {% endif %}
+  </div>
+
+  <aside>
+    {% if p.description %}
+    <section class="panel"><div class="hd"><h2>About</h2></div><div class="bd prose">{{ p.description | md }}</div></section>
+    {% endif %}
+    <section class="panel">
+      <div class="hd"><h2>Linked tickets <span class="count">{{ p.tickets | length }}</span></h2></div>
+      {% if p.tickets %}
+      <ul class="linklist">{% for t in p.tickets %}<li><a href="/tickets/{{ t.number }}">{{ t.number }}</a> {{ t.title }}<div class="meta">{{ STATES[t.state] }}</div></li>{% endfor %}</ul>
+      {% else %}<div class="empty">Link tickets from the ticket's Project field.</div>{% endif %}
+    </section>
+    <section class="panel">
+      <div class="hd"><h2>History</h2></div>
+      {% if events %}
+      <ul class="linklist">{% for e in events %}<li>{{ e.text }}<div class="meta">{{ e.actor.label if e.actor else "System" }} · {{ e.created_at | ago }}</div></li>{% endfor %}</ul>
+      {% else %}<div class="empty">Nothing yet.</div>{% endif %}
+    </section>
+  </aside>
+</div>
+{% endblock %}

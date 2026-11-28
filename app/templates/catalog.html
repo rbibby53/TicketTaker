@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block title %}Request catalog{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/">Home</a> / Request catalog</div>
+<div class="pagehead"><div><h1>Request catalog</h1><div class="sub">Choose what you need. Something broken? <a href="/report">Report an issue</a>.</div></div></div>
+{% for section, items in sections.items() %}
+<section class="panel">
+  <div class="hd"><h2>{{ section }}</h2></div>
+  <div class="bd">
+    <div class="items">
+      {% for i in items %}
+      <a class="panel item" href="/catalog/{{ i.slug }}">
+        <span class="ico">{{ icon(i.icon or "request") }}</span>
+        <span><strong>{{ i.name }}{% if not i.public and not user %} {{ icon("lock") }}{% endif %}</strong><span>{{ i.summary }}</span></span>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% else %}
+<div class="panel"><div class="empty">The catalog is empty. <a href="/report">Report an issue</a> instead, or describe what you need there.</div></div>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Ticket not found{% endblock %}
+{% block wrapclass %}narrow{% endblock %}
+{% block content %}
+<div class="panel">
+  <div class="bd">
+    <h1>Ticket not found</h1>
+    <p>The link may be incomplete, or it was replaced by a newer one.</p>
+    <div class="actions">
+      <a class="btn primary" href="/find">Email me my ticket links</a>
+      {% if not user %}<a class="btn" href="/login?next={{ path | urlencode }}">Sign in</a>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

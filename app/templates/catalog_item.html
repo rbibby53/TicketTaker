@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, err, uploader, guard_fields, requester_fields, catalog_field with context %}
+{% block title %}{{ item.name }}{% endblock %}
+{% block wrapclass %}narrow{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/">Home</a> / <a href="/catalog">Request catalog</a> / {{ item.name }}</div>
+<div class="pagehead"><div><h1>{{ item.name }}</h1>{% if item.summary %}<div class="sub">{{ item.summary }}</div>{% endif %}</div></div>
+
+{% if errors.get("_form") %}<div class="notice error" role="alert"><p>{{ errors["_form"] }}</p></div>{% endif %}
+{% if item.description %}<div class="panel"><div class="bd prose">{{ item.description | md }}</div></div>{% endif %}
+
+<form class="panel" method="post" action="/catalog/{{ item.slug }}" enctype="multipart/form-data" {% if not user %}data-challenge="{{ challenge | tojson | forceescape }}"{% endif %}>
+  <div class="bd">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% if not user %}{{ guard_fields(ft) }}{{ requester_fields(values, errors, "_") }}{% else %}
+    <p class="muted">Requesting as <strong>{{ user.label }}</strong>{% if user.email %} ({{ user.email }}){% endif %}.</p>{% endif %}
+
+    {% for f in item.fields %}{{ catalog_field(f, values, errors) }}{% endfor %}
+
+    <div class="field {% if errors.get('details') %}has-err{% endif %}">
+      <label for="details">Additional details <span class="optional">optional</span></label>
+      <textarea id="details" name="details" maxlength="20000">{{ values.get('_details') or '' }}</textarea>
+      {{ err(errors, 'details') }}
+    </div>
+
+    <div class="field">
+      <label for="urgency">When do you need it?</label>
+      <select id="urgency" name="urgency" class="w-auto">
+        {% set cur = (values.get('_urgency') or item.default_urgency) | string %}
+        <option value="3" {% if cur == '3' %}selected{% endif %}>No rush</option>
+        <option value="2" {% if cur == '2' %}selected{% endif %}>Soon (it's slowing me down)</option>
+        <option value="1" {% if cur == '1' %}selected{% endif %}>Urgent (I'm blocked)</option>
+      </select>
+    </div>
+
+    {{ uploader() }}
+
+    <div class="formfoot">
+      <button class="btn primary" type="submit">Submit request</button>
+      <a class="btn" href="/catalog">Cancel</a>
+      <span class="status" data-pow-status></span>
+    </div>
+    {% if not user %}<noscript><p class="err">This form needs JavaScript for its spam check.</p></noscript>{% endif %}
+  </div>
+</form>
+{% endblock %}
