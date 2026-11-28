@@ -205,8 +205,29 @@ def ticket_view(number: str, request: Request, user: Person = Depends(require_ag
 
     ai = {"enabled": triage.enabled(db), "tri": t.triage,
           "preview": triage.preview(db, t, t.triage) if t.triage and t.triage.status == "done" else None}
+    from .. import ops
+
+    opsx = None
+    if ops.enabled():
+        import json
+
+        runs = ops.latest(db, t.id)
+        health = {}
+        for r in runs:  # newest first: the latest finished Plex check per server
+            if r.action == "plex-health" and r.status == "ok" and r.target not in health:
+                health[r.target] = r
+        last_draft = next((r for r in runs if r.action == "site-draft"), None)
+        draft = last_draft.payload if last_draft and not last_draft.payload.get("done") else None
+        opsx = {"targets": list(ops.targets()), "runs": runs, "health": health,
+                "running": any(r.status == "running" for r in runs),
+                "sites": sorted(ops.sites()), "service": t.triage.service if t.triage else "",
+                "site": t.triage.site if t.triage else "",
+                "draft": draft,
+                "applied": [r for r in runs if r.action == "site-apply" and r.status == "ok"
+                            and not any(x.action == "site-revert" and x.status == "ok"
+                                        and x.payload.get("journal") == r.result.get("journal") for x in runs)]}
     return render(request, "ticket.html", {"t": t, "slas": slas, "timeline": timeline, "suggestions": suggestions,
-                                           "others": others, **_form_lists(db), "ai": ai,
+                                           "others": others, **_form_lists(db), "ai": ai, "ops": opsx,
                                            "requester_link": tickets.requester_link(t)})
 
 
@@ -337,6 +358,114 @@ async def ticket_triage(number: str, request: Request, user: Person = Depends(re
         db.commit()
         flash(request, "Suggestion dismissed.")
     return RedirectResponse(f"/tickets/{t.number}", status_code=303)
+
+
+# ------------------------------------------------------------------ troubleshooting (ops helper)
+
+
+@router.post("/tickets/{number}/ops", dependencies=[Depends(verify_csrf)])
+async def ticket_ops(number: str, request: Request, user: Person = Depends(require_agent),
+                     db: Session = Depends(get_db)):
+    """Plex check / restart / update on one server. Changing actions are confirmed in the browser first."""
+    from .. import ops
+
+    t = _ticket(db, number)
+    form = await read_form(request)
+    action, target = form.get("action"), form.get("target")
+    if action not in ("plex-health", "plex-restart", "plex-update") or target not in ops.targets():
+        raise HTTPException(400, "Unknown action or server.")
+    ops.start(db, t, target, action, user)
+    flash(request, f"{ops.ACTIONS[action][0]} on {target} started. The result appears here and as a work note.")
+    return RedirectResponse(f"/tickets/{t.number}#ops", status_code=303)
+
+
+def _site_or_400(label: str) -> dict:
+    from .. import ops
+
+    s = ops.sites().get(label)
+    if s is None:
+        raise HTTPException(400, "Unknown site.")
+    return s
+
+
+@router.post("/tickets/{number}/site", dependencies=[Depends(verify_csrf)])
+async def ticket_site(number: str, request: Request, user: Person = Depends(require_agent),
+                      db: Session = Depends(get_db)):
+    """Site edit steps: draft (model) → find → preview → apply → undo."""
+    import json
+
+    from .. import ops, triage
+    from ..models import OpsRun
+
+    t = _ticket(db, number)
+    form = await read_form(request)
+    step = form.get("step")
+    label = str(form.get("site") or "")
+    draft = {"site": label, "file": text(form, "file", 400), "find": str(form.get("find") or "")[:2000],
+             "replace": str(form.get("replace") or "")[:4000]}
+
+    if step == "undo":
+        run = db.get(OpsRun, int_or_none(form.get("run")) or 0)
+        if run is None or run.ticket_id != t.id or run.action != "site-apply" or run.status != "ok":
+            raise HTTPException(400, "Nothing to undo.")
+        ops.start(db, t, run.target, "site-revert", user, {"journal": run.result.get("journal"),
+                                                            "label": run.payload.get("label")})
+        flash(request, "Undo started.")
+        return RedirectResponse(f"/tickets/{t.number}#ops", status_code=303)
+
+    s = _site_or_400(label)
+    if step == "draft":
+        try:
+            d = ops.draft_site_edit(db, t, label)
+        except triage.TriageError as e:
+            flash(request, f"The model couldn't draft it: {e}", "error")
+            return RedirectResponse(f"/tickets/{t.number}#ops", status_code=303)
+        draft.update(find=d["find"], replace=d["replace"], note=d["note"], file="")
+        if not d["find"]:
+            flash(request, "The model didn't find a concrete text change in this ticket. Fill in the fields yourself.",
+                  "error")
+    if step in ("draft", "find") and draft["find"] and not draft["file"]:
+        res = ops.call(s["target"], "site-find", s["name"], ops.b64({"text": draft["find"]}))
+        matches = res.get("matches", []) if res.get("ok") else []
+        draft["matches"] = matches
+        if not res.get("ok"):
+            flash(request, res.get("error", "Search failed."), "error")
+        elif len(matches) == 1 and matches[0]["count"] == 1:
+            draft["file"] = matches[0]["file"]
+        elif not matches:
+            flash(request, f"“{draft['find']}” wasn't found on {label}. Adjust the text to find.", "error")
+    if draft["file"] and draft["find"] and step in ("draft", "find", "preview"):
+        res = ops.call(s["target"], "site-preview", s["name"],
+                       ops.b64({k: draft[k] for k in ("file", "find", "replace")}))
+        if res.get("ok"):
+            draft.update(diff=res["diff"], sha=res["sha"])
+        else:
+            flash(request, res.get("error", "Preview failed."), "error")
+    if step == "apply":
+        sha = str(form.get("sha") or "")
+        if not (draft["file"] and draft["find"] and sha):
+            raise HTTPException(400, "Preview the change first.")
+        ops.start(db, t, s["target"], "site-apply", user,
+                  {"site": s["name"], "label": label, "file": draft["file"], "find": draft["find"],
+                   "replace": draft["replace"], "sha": sha})
+        _save_draft(db, t, s["target"], user, {**draft, "done": True})
+        flash(request, "Applying the change. The result and an Undo button appear below.")
+        return RedirectResponse(f"/tickets/{t.number}#ops", status_code=303)
+    if step == "discard":
+        draft["done"] = True
+    _save_draft(db, t, s["target"], user, draft)
+    return RedirectResponse(f"/tickets/{t.number}#ops", status_code=303)
+
+
+def _save_draft(db: Session, t: Ticket, target: str, user: Person, draft: dict) -> None:
+    """Site-edit drafts live in the database (a diff is far too big for the session cookie)."""
+    import json
+
+    from ..models import OpsRun
+
+    db.add(OpsRun(ticket_id=t.id, target=target, action="site-draft", status="ok", started_by_id=user.id,
+                  payload_json=json.dumps(draft)[:200000], finished_at=utcnow()))
+    db.commit()
 
 
 @router.post("/tickets/{number}/link", dependencies=[Depends(verify_csrf)])

@@ -48,22 +48,30 @@ def enabled(db: Session) -> bool:
 def options(db: Session) -> dict:
     cats = db.scalars(select(Category).where(Category.active.is_(True)).order_by(Category.sort, Category.name)).all()
     groups = db.scalars(select(Group).where(Group.active.is_(True)).order_by(Group.name)).all()
+    from . import ops
+
     return {"categories": {c.name: c.id for c in cats}, "groups": {g.name: g.id for g in groups},
-            "group_desc": {g.name: g.description for g in groups}}
+            "group_desc": {g.name: g.description for g in groups},
+            "sites": {k: v.get("description", "") for k, v in ops.sites().items()} if ops.enabled() else {}}
+
+
+SERVICES = ["plex", "website", "other"]
 
 
 def schema(opts: dict) -> dict:
-    return {
-        "type": "object",
-        "properties": {
-            "category": {"type": "string", "enum": list(opts["categories"]) + [NONE]},
-            "group": {"type": "string", "enum": list(opts["groups"])},
-            "impact": {"type": "integer", "enum": [1, 2, 3]},
-            "urgency": {"type": "integer", "enum": [1, 2, 3]},
-            "reason": {"type": "string", "maxLength": 240},
-        },
-        "required": ["category", "group", "impact", "urgency", "reason"],
+    props = {
+        "category": {"type": "string", "enum": list(opts["categories"]) + [NONE]},
+        "group": {"type": "string", "enum": list(opts["groups"])},
+        "impact": {"type": "integer", "enum": [1, 2, 3]},
+        "urgency": {"type": "integer", "enum": [1, 2, 3]},
+        "reason": {"type": "string", "maxLength": 240},
+        "service": {"type": "string", "enum": SERVICES},
     }
+    req = ["category", "group", "impact", "urgency", "reason", "service"]
+    if opts.get("sites"):
+        props["site"] = {"type": "string", "enum": list(opts["sites"]) + ["none"]}
+        req.append("site")
+    return {"type": "object", "properties": props, "required": req}
 
 
 def system_prompt(opts: dict) -> str:
@@ -84,8 +92,14 @@ def system_prompt(opts: dict) -> str:
         f"Assignment groups:\n{groups}\n\n"
         f"Impact (how many people are affected):\n{imp}\n\n"
         f"Urgency (how much it blocks work):\n{urg}\n\n"
-        "Reply with JSON: category, group, impact, urgency, and reason (one short sentence for the support "
-        "agent explaining the choice)."
+        "Service: 'plex' if the ticket is about Plex, streaming, movies or TV shows from the media server; "
+        "'website' if it is about one of the hosted websites; otherwise 'other'.\n"
+        + (("Hosted websites (for 'site'; \"none\" if no specific one):\n"
+            + "\n".join(f"- {s}: {d}" if d else f"- {s}" for s, d in opts["sites"].items()) + "\n\n")
+           if opts.get("sites") else "\n")
+        + "Reply with JSON: category, group, impact, urgency, service"
+        + (", site" if opts.get("sites") else "")
+        + ", and reason (one short sentence for the support agent explaining the choice)."
     )
 
 
@@ -110,13 +124,16 @@ class TriageError(Exception):
     pass
 
 
-def ask_model(opts: dict, text: str) -> tuple[dict, int]:
-    """Returns (validated suggestion, milliseconds)."""
+def _chat(system: str, user: str, fmt: dict) -> tuple[dict, int]:
+    import json
+
     s = get_settings()
+    if not s.ollama_url:
+        raise TriageError("OLLAMA_URL is not set.")
     body = {
         "model": s.ollama_model,
-        "messages": [{"role": "system", "content": system_prompt(opts)}, {"role": "user", "content": text}],
-        "format": schema(opts),
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        "format": fmt,
         "stream": False,
         "think": False,
         "keep_alive": s.ollama_keep_alive,
@@ -131,11 +148,25 @@ def ask_model(opts: dict, text: str) -> tuple[dict, int]:
     if r.status_code != 200:
         raise TriageError(f"Model server answered {r.status_code}: {r.text[:300]}")
     try:
-        import json
-
         raw = json.loads(r.json()["message"]["content"])
     except (ValueError, KeyError, TypeError) as e:
         raise TriageError(f"Model reply wasn't valid JSON: {e}") from e
+    if not isinstance(raw, dict):
+        raise TriageError("Model reply wasn't an object")
+    return raw, ms
+
+
+def ask_json(system: str, user: str, fmt: dict) -> dict:
+    """Any other structured question (Plex advice, site edit drafts). Respects the GPU hand-off to Plex."""
+    busy = gpu_busy()
+    if busy:
+        raise TriageError(busy)
+    return _chat(system, user, fmt)[0]
+
+
+def ask_model(opts: dict, text: str) -> tuple[dict, int]:
+    """Returns (validated suggestion, milliseconds)."""
+    raw, ms = _chat(system_prompt(opts), text, schema(opts))
     return validate(raw, opts), ms
 
 
@@ -155,8 +186,10 @@ def validate(raw: dict, opts: dict) -> dict:
     if imp not in (1, 2, 3) or urg not in (1, 2, 3):
         raise TriageError("Impact/urgency out of range")
     reason = " ".join(str(raw.get("reason") or "").split())[:240]
+    service = raw.get("service") if raw.get("service") in SERVICES else "other"
+    site = raw.get("site") if raw.get("site") in (opts.get("sites") or []) else ""
     return {"category_id": None if cat == NONE else opts["categories"][cat], "group_id": opts["groups"][grp],
-            "impact": imp, "urgency": urg, "reason": reason}
+            "impact": imp, "urgency": urg, "reason": reason, "service": service, "site": site}
 
 
 def server_status() -> dict:
@@ -300,6 +333,7 @@ def process_pending(db: Session, limit: int = 3) -> int:
         tri.category_id, tri.group_id = sug["category_id"], sug["group_id"]
         tri.impact, tri.urgency, tri.reason = sug["impact"], sug["urgency"], sug["reason"]
         tri.model, tri.duration_ms = get_settings().ollama_model, ms
+        tri.service, tri.site = sug["service"], sug["site"]
         if not changes_for(t, tri):
             tri.decision, tri.decided_at = "matched", utcnow()  # nothing to do: the ticket already agrees
         elif mode(db) == "auto" and untouched(t, tri):
@@ -307,6 +341,9 @@ def process_pending(db: Session, limit: int = 3) -> int:
         _release_notice(db, t, tri)
         db.commit()
         log.info("Triaged %s in %d ms: %s", t.number, ms, sug)
+        from . import ops
+
+        ops.after_triage(db, t, tri.service)
     return len(rows)
 
 

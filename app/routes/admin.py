@@ -311,7 +311,14 @@ def ai_page(request: Request, user: Person = Depends(require_admin), db: Session
     pending = db.scalar(select(func.count()).select_from(TicketTriage).where(TicketTriage.status == "pending")) or 0
     done = sum(counts.values())
     times = sorted(r.duration_ms for r in rows if r.duration_ms)
-    return render(request, "admin/ai.html", {
+    from .. import ops
+
+    opsx = None
+    if ops.enabled():
+        site_map = ops.sites(refresh=True)
+        opsx = {"ping": ops.ping_all(), "auto": appsettings.get(db, "ops_auto_checks"),
+                "sites": {tg: sorted(k for k, v in site_map.items() if v["target"] == tg) for tg in ops.targets()}}
+    return render(request, "admin/ai.html", {"ops": opsx,
         "mode": triage.mode(db), "saved_mode": appsettings.get(db, "ai_mode"), "status": status, "rows": rows,
         "counts": counts, "done": done, "pending": pending, "pull": _pull_state, "busy": triage.gpu_busy(),
         "median_ms": times[len(times) // 2] if times else None, "s": get_settings(),
@@ -328,6 +335,15 @@ async def ai_save(request: Request, user: Person = Depends(require_admin), db: S
         flash(request, {"off": "AI triage is off.", "suggest": "AI suggestions are on; agents apply them.",
                         "auto": "AI triage applies itself to new, untouched tickets."}[m])
     return RedirectResponse("/admin/ai", status_code=303)
+
+
+@router.post("/ai/ops", dependencies=[Depends(verify_csrf)])
+async def ai_ops_save(request: Request, user: Person = Depends(require_admin), db: Session = Depends(get_db)):
+    form = await read_form(request)
+    appsettings.put(db, "ops_auto_checks", form.get("ops_auto_checks") == "on")
+    db.commit()
+    flash(request, "Saved.")
+    return RedirectResponse("/admin/ai#ops", status_code=303)
 
 
 @router.post("/ai/test", dependencies=[Depends(verify_csrf)])

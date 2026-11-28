@@ -53,6 +53,12 @@ class Settings(BaseSettings):
     # model is unloaded from GPU memory. Needs nvidia-smi in this container (NVIDIA runtime, "utility" capability).
     ai_yield_gpu: bool = False
 
+    # Troubleshooting actions through the ops helper (ops/tt-ops.php run as an SSH forced command).
+    # OPS_TARGETS="GLaDOS=root@10.10.5.10,Wheatley=root@10.20.5.5"; empty = feature off.
+    ops_targets: str = ""
+    ops_key: str = "/ops/id_ed25519"
+    ops_known_hosts: str = "/ops/known_hosts"
+
     backup_hour: int = 3
     backup_keep: int = 14
 

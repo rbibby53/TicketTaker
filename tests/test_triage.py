@@ -79,7 +79,7 @@ def test_suggest_mode_queues_then_agent_applies(client, anon, dbs, ai):
     assert t.priority == 4  # unchanged until an agent applies it
 
     body = ai.calls[-1][1]
-    assert body["format"]["required"] == ["category", "group", "impact", "urgency", "reason"]
+    assert body["format"]["required"] == ["category", "group", "impact", "urgency", "reason", "service"]
     assert "<ticket>" in body["messages"][1]["content"] and body["think"] is False
 
     page = client.get(f"/tickets/{t.number}").text

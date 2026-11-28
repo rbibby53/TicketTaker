@@ -340,6 +340,8 @@ class TicketTriage(Base):
     orig_impact: Mapped[int | None] = mapped_column(Integer)
     orig_urgency: Mapped[int | None] = mapped_column(Integer)
     notify_pending: Mapped[bool] = mapped_column(Boolean, default=False)  # auto mode holds the agent email
+    service: Mapped[str] = mapped_column(String(20), default="")  # plex | website | other (ops integration)
+    site: Mapped[str] = mapped_column(String(120), default="")  # site domain the ticket is about, if any
     decision: Mapped[str] = mapped_column(String(20), default="")  # "" | applied | dismissed | auto
     decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("people.id"))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime)
@@ -348,6 +350,39 @@ class TicketTriage(Base):
 
     ticket: Mapped["Ticket"] = relationship(back_populates="triage")
     decided_by: Mapped["Person | None"] = relationship()
+
+
+class OpsRun(Base):
+    """One troubleshooting action run on a server through the ops helper (see app/ops.py)."""
+    __tablename__ = "ops_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticket_id: Mapped[int | None] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"), index=True)
+    target: Mapped[str] = mapped_column(String(40))
+    action: Mapped[str] = mapped_column(String(40))
+    payload_json: Mapped[str] = mapped_column(Text, default="{}")
+    status: Mapped[str] = mapped_column(String(20), default="running", index=True)  # running | ok | failed
+    result_json: Mapped[str] = mapped_column(Text, default="{}")
+    auto: Mapped[bool] = mapped_column(Boolean, default=False)
+    started_by_id: Mapped[int | None] = mapped_column(ForeignKey("people.id"))
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    started_by: Mapped["Person | None"] = relationship()
+
+    @property
+    def payload(self) -> dict:
+        try:
+            return json.loads(self.payload_json or "{}")
+        except ValueError:
+            return {}
+
+    @property
+    def result(self) -> dict:
+        try:
+            return json.loads(self.result_json or "{}")
+        except ValueError:
+            return {}
 
 
 # ------------------------------------------------------------------ service catalog

@@ -17,6 +17,7 @@ DEFAULTS: dict[str, Any] = {
     "support_name": "TicketTaker",
     "default_group_id": None,
     "ai_mode": "suggest",  # off | suggest | auto (only used when OLLAMA_URL is set)
+    "ops_auto_checks": True,  # run read-only checks (Plex health) on their own for matching tickets
     "seeded": False,
 }
 

@@ -467,3 +467,21 @@ details.panel:not([open]) > summary { border-bottom: 0; }
 .aibox .why { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
 .aibox .chg { font-weight: 600; }
 .aibox .meta { color: var(--faint); font-size: 12px; margin-top: 8px; }
+
+/* ---------------------------------------------------------------- troubleshooting */
+.opsgroup { border-top: 1px solid var(--border); }
+.opsgroup > summary { cursor: pointer; padding: 10px 16px; font-weight: 600; list-style: none; }
+.opsgroup > summary::-webkit-details-marker { display: none; }
+.opsgroup > summary::after { content: " +"; color: var(--muted); font-weight: 400; }
+.opsgroup[open] > summary::after { content: " −"; }
+.opsgroup > .tablewrap { border-top: 1px solid var(--border); }
+.opsbtns { justify-content: flex-end; flex-wrap: nowrap; }
+.advice { margin-top: 6px; font-size: 13px; padding: 6px 10px; border-radius: var(--radius); background: var(--info-soft); }
+.advice.restart, .advice.update { background: var(--warn-soft); }
+textarea.short { min-height: 64px; }
+pre.diff { font-family: var(--mono); font-size: 12.5px; background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 8px 0; overflow-x: auto; margin-bottom: 10px; }
+pre.diff span { display: block; padding: 0 12px; white-space: pre; }
+pre.diff .add { background: var(--ok-soft); color: var(--ok); }
+pre.diff .del { background: var(--bad-soft); color: var(--bad); }
+pre.diff .hdr { color: var(--muted); }

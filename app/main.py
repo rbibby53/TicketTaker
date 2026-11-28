@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import auth, backup, mail, seed, sla, tickets, triage
+from . import auth, backup, mail, ops, seed, sla, tickets, triage
 from .config import get_settings
 from .db import SessionLocal
 from .routes import admin, desk, kbroutes, projects, public
@@ -88,6 +88,7 @@ async def lifespan(app: FastAPI):
     run_migrations()
     with SessionLocal() as db:
         seed.run(db)
+        ops.recover_interrupted(db)
     if s.dev_mode:
         log.warning("DEV_MODE is on: sign-in is bypassed. Never expose this instance.")
     if not s.mail_enabled:

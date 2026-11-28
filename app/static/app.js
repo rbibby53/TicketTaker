@@ -194,3 +194,15 @@
     draw();
   }
 })();
+
+/* refresh a page while a background action runs, unless the user is typing */
+(function () {
+  const el = document.querySelector("[data-reload-after]");
+  if (!el) return;
+  const secs = parseInt(el.dataset.reloadAfter, 10) || 5;
+  setTimeout(function tick() {
+    const typing = Array.from(document.querySelectorAll("textarea, input[type=text]")).some((x) => x === document.activeElement || (x.tagName === "TEXTAREA" && x.value.trim()));
+    if (typing) { setTimeout(tick, secs * 1000); return; }
+    location.reload();
+  }, secs * 1000);
+})();

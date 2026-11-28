@@ -1,0 +1,4 @@
+# sites.conf: sites TicketTaker may propose small text edits to (one per line).
+# name|domains (space separated)|folder under the web root (WWW in tt-ops.php)|description for the model
+woolheater|woolheater.us|woolheater/site|Claire and Abayomi's wedding website
+portfolio|example.com www.example.com|me/portfolio|My portfolio
