@@ -16,6 +16,7 @@ DEFAULTS: dict[str, Any] = {
     "portal_intro": "Report a problem, ask for something, or search the knowledge base.",
     "support_name": "TicketTaker",
     "default_group_id": None,
+    "ai_mode": "suggest",  # off | suggest | auto (only used when OLLAMA_URL is set)
     "seeded": False,
 }
 

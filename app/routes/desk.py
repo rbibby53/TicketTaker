@@ -12,7 +12,7 @@ from .. import files, kb, sla, tickets
 from ..auth import require_agent, verify_csrf
 from ..db import get_db
 from ..models import (HOLD_REASONS, KINDS, OPEN_STATES, PROJECT_OPEN, RESOLUTION_CODES, STATES, TASK_OPEN,
-                      Activity, Category, Group, Person, Project, Task, Ticket, TicketSla, utcnow)
+                      Activity, Category, Group, Person, Project, Task, Ticket, TicketSla, TicketTriage, utcnow)
 from ..templating import flash, render, today_local
 from .common import clean_email, clean_watch_list, int_or_none, level, read_form, text
 
@@ -40,6 +40,16 @@ def _sla_flags(db: Session, ids: list[int]) -> dict[int, str]:
         if st == "breached" or (st == "at_risk" and out.get(s.ticket_id) != "breached"):
             out[s.ticket_id] = st
     return out
+
+
+
+def _ai_ready(db: Session, ids: list[int]) -> set[int]:
+    """Tickets with an AI suggestion nobody has acted on yet."""
+    if not ids:
+        return set()
+    return set(db.scalars(select(TicketTriage.ticket_id).where(TicketTriage.ticket_id.in_(ids),
+                                                               TicketTriage.status == "done",
+                                                               TicketTriage.decision == "")).all())
 
 
 @router.get("/desk")
@@ -78,6 +88,7 @@ def dashboard(request: Request, user: Person = Depends(require_agent), db: Sessi
     return render(request, "desk.html", {"mine": mine, "unassigned": unassigned, "watch": watch, "counts": counts,
                                          "resolved_7": resolved_7, "opened_7": opened_7, "tasks": tasks,
                                          "projects": projects, "flags": flags, "today": today_local(),
+                                         "ai_ready": _ai_ready(db, [t.id for t in list(mine) + list(unassigned) + list(watch)]),
                                          "breached_n": len(set(breached_ids))})
 
 
@@ -124,7 +135,8 @@ def ticket_list(request: Request, user: Person = Depends(require_agent), db: Ses
     return render(request, "tickets.html", {
         "rows": rows, "total": total, "page": page, "pages": max(1, -(-total // PAGE)), "f": f,
         "qs": urlencode({k: v for k, v in f.items() if v}),
-        "groups": groups, "agents": tickets.agents(db), "flags": _sla_flags(db, [t.id for t in rows])})
+        "groups": groups, "agents": tickets.agents(db), "flags": _sla_flags(db, [t.id for t in rows]),
+        "ai_ready": _ai_ready(db, [t.id for t in rows])})
 
 
 @router.get("/tickets/new")
@@ -189,8 +201,12 @@ def ticket_view(number: str, request: Request, user: Person = Depends(require_ag
     suggestions = kb.search(db, t.title, user, limit=3) if t.is_open else []
     others = db.scalars(select(Ticket).where(Ticket.requester_id == t.requester_id, Ticket.id != t.id)
                         .order_by(Ticket.created_at.desc()).limit(5)).all()
+    from .. import triage
+
+    ai = {"enabled": triage.enabled(db), "tri": t.triage,
+          "preview": triage.preview(db, t, t.triage) if t.triage and t.triage.status == "done" else None}
     return render(request, "ticket.html", {"t": t, "slas": slas, "timeline": timeline, "suggestions": suggestions,
-                                           "others": others, **_form_lists(db),
+                                           "others": others, **_form_lists(db), "ai": ai,
                                            "requester_link": tickets.requester_link(t)})
 
 
@@ -287,6 +303,40 @@ async def ticket_comment(number: str, request: Request, user: Person = Depends(r
     db.commit()
     flash(request, "Comment sent to the requester." if not internal else "Work note added.")
     return RedirectResponse(f"/tickets/{t.number}#c{c.id}", status_code=303)
+
+
+@router.post("/tickets/{number}/triage", dependencies=[Depends(verify_csrf)])
+async def ticket_triage(number: str, request: Request, user: Person = Depends(require_agent),
+                        db: Session = Depends(get_db)):
+    """Apply or dismiss the AI suggestion, or ask for a (new) one."""
+    from .. import triage
+
+    t = _ticket(db, number)
+    form = await read_form(request)
+    action = form.get("action")
+    tri = t.triage
+    if action == "run":
+        if not triage.enabled(db):
+            raise HTTPException(400, "AI triage is off.")
+        if tri is None:
+            triage.enqueue(db, t)
+        else:
+            tri.status, tri.attempts, tri.error, tri.waiting, tri.decision = "pending", 0, "", "", ""
+            tri.orig_category_id, tri.orig_group_id = t.category_id, t.group_id
+            tri.orig_impact, tri.orig_urgency, tri.created_at = t.impact, t.urgency, utcnow()
+        db.commit()
+        flash(request, "Asked the AI. The suggestion appears here in a few seconds.")
+    elif tri is None or tri.status != "done":
+        raise HTTPException(400, "There's no suggestion to act on.")
+    elif action == "apply":
+        triage.apply(db, t, tri, user)
+        db.commit()
+        flash(request, "Suggestion applied.")
+    elif action == "dismiss":
+        tri.decision, tri.decided_by_id, tri.decided_at = "dismissed", user.id, utcnow()
+        db.commit()
+        flash(request, "Suggestion dismissed.")
+    return RedirectResponse(f"/tickets/{t.number}", status_code=303)
 
 
 @router.post("/tickets/{number}/link", dependencies=[Depends(verify_csrf)])

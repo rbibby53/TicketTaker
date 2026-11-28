@@ -92,6 +92,50 @@
   </div>
 
   <aside>
+    {% if ai.enabled or ai.tri %}
+    {% set tri = ai.tri %}
+    <section class="panel aibox">
+      <div class="hd"><h2>AI triage</h2>
+        {% if not tri or tri.status != "pending" %}
+        <form method="post" action="/tickets/{{ t.number }}/triage" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+          <button class="btn link" type="submit" name="action" value="run">{{ "Ask again" if tri else "Ask AI" }}</button></form>
+        {% endif %}
+      </div>
+      <div class="bd">
+        {% if not tri %}
+          <p class="why mb0">No suggestion for this ticket yet.</p>
+        {% elif tri.status == "pending" %}
+          <p class="why mb0">{{ tri.waiting or "Working on a suggestion…" }} Refresh in a moment.</p>
+        {% elif tri.status == "failed" %}
+          <p class="why mb0">The model couldn't triage this ticket: {{ tri.error }}</p>
+        {% else %}
+          {% set p = ai.preview %}
+          <dl class="facts">
+            <dt>Category</dt><dd class="{{ 'chg' if 'category_id' in p.changes }}">{{ p.category.name if p.category else "No match" }}</dd>
+            <dt>Group</dt><dd class="{{ 'chg' if 'group_id' in p.changes }}">{{ p.group.name if p.group else "—" }}</dd>
+            <dt>Impact</dt><dd class="{{ 'chg' if 'impact' in p.changes }}">{{ LEVELS.get(tri.impact) }}</dd>
+            <dt>Urgency</dt><dd class="{{ 'chg' if 'urgency' in p.changes }}">{{ LEVELS.get(tri.urgency) }}</dd>
+            <dt>Priority</dt><dd>{{ prio(p.priority) }}</dd>
+          </dl>
+          {% if tri.reason %}<p class="why">{{ tri.reason }}</p>{% endif %}
+          {% if tri.decision == "" %}
+            {% if p.same %}<p class="why mb0">Matches the ticket as it is.</p>
+            {% else %}
+            <form method="post" action="/tickets/{{ t.number }}/triage" class="actions">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <button class="btn small primary" type="submit" name="action" value="apply">Apply changes</button>
+              <button class="btn small" type="submit" name="action" value="dismiss">Dismiss</button>
+            </form>
+            {% if "group_id" in p.changes and t.assignee_id %}<p class="why mt-s mb0">The group is kept while someone is assigned.</p>{% endif %}
+            {% endif %}
+          {% else %}
+            <p class="why mb0">{{ {"applied": "Applied", "auto": "Applied automatically", "dismissed": "Dismissed", "matched": "The ticket already matched this"}[tri.decision] }}{% if tri.decided_by %} by {{ tri.decided_by.label }}{% endif %}{% if tri.decided_at %}, {{ tri.decided_at | ago }}{% endif %}.</p>
+          {% endif %}
+          <div class="meta">{{ tri.model }} · {{ "%.1f" | format((tri.duration_ms or 0) / 1000) }} s · runs on this server</div>
+        {% endif %}
+      </div>
+    </section>
+    {% endif %}
     <form class="panel sidebox" method="post" action="/tickets/{{ t.number }}/update">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <div class="hd"><h2>Ticket</h2><button class="btn small primary" type="submit">Save</button></div>

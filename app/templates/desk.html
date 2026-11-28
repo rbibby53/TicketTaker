@@ -10,7 +10,7 @@
   {% for t in rows %}
   <tr>
     <td class="num"><a href="/tickets/{{ t.number }}">{{ t.number }}</a></td>
-    <td><a class="title" href="/tickets/{{ t.number }}">{{ t.title }}</a> {{ slaflag(flags.get(t.id)) }}<div class="meta">{{ t.requester.label }}{% if t.group %} · {{ t.group.name }}{% endif %}</div></td>
+    <td><a class="title" href="/tickets/{{ t.number }}">{{ t.title }}</a> {{ slaflag(flags.get(t.id)) }}{% if t.id in ai_ready %} <span class="tag ai">Suggestion ready</span>{% endif %}<div class="meta">{{ t.requester.label }}{% if t.group %} · {{ t.group.name }}{% endif %}</div></td>
     <td>{{ prio(t.priority, True) }}</td>
     <td class="nowrap">{{ state(t.state) }}</td>
     {% if show_assignee %}<td class="meta hide-sm">{{ t.assignee.label if t.assignee else "—" }}</td>{% endif %}

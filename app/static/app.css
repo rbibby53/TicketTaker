@@ -459,3 +459,11 @@ details.panel:not([open]) > summary { border-bottom: 0; }
   .usermenu { margin-left: auto; }
   .mainnav { order: 3; flex-basis: 100%; margin: 0 -10px; }
 }
+
+/* ---------------------------------------------------------------- AI triage */
+.tag.ai { color: var(--brand); border-color: transparent; background: var(--brand-soft); }
+.aibox .bd { padding-top: 12px; }
+.aibox dl.facts { margin-bottom: 10px; }
+.aibox .why { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+.aibox .chg { font-weight: 600; }
+.aibox .meta { color: var(--faint); font-size: 12px; margin-top: 8px; }
