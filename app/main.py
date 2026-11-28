@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import auth, backup, mail, seed, sla, tickets
+from . import auth, backup, mail, ops, seed, sla, tickets, triage
 from .config import get_settings
 from .db import SessionLocal
 from .routes import admin, desk, kbroutes, projects, public
@@ -44,6 +44,23 @@ def housekeeping(minute: int = 0) -> None:
         mail.send_due(db)
 
 
+def triage_pass() -> None:
+    with SessionLocal() as db:
+        triage.process_pending(db)
+        triage.release_stale(db)
+
+
+async def _triage_loop():
+    """Separate from the 30 s housekeeping loop so a new ticket is triaged within seconds."""
+    await asyncio.sleep(5)
+    while True:
+        try:
+            await asyncio.to_thread(triage_pass)
+        except Exception:
+            log.exception("Triage pass failed")
+        await asyncio.sleep(5)
+
+
 async def _worker():
     await asyncio.sleep(3)
     minute = 0
@@ -71,12 +88,15 @@ async def lifespan(app: FastAPI):
     run_migrations()
     with SessionLocal() as db:
         seed.run(db)
+        ops.recover_interrupted(db)
     if s.dev_mode:
         log.warning("DEV_MODE is on: sign-in is bypassed. Never expose this instance.")
     if not s.mail_enabled:
         log.warning("SMTP_HOST is not set: notifications are recorded in the outbox but not sent.")
     log.info("Serving at %s", s.base_url)
     tasks = [asyncio.create_task(_worker())] if s.background_jobs else []
+    if s.background_jobs and s.ollama_url:
+        tasks.append(asyncio.create_task(_triage_loop()))
     if s.background_jobs and s.is_sqlite and s.backup_keep > 0:
         tasks.append(asyncio.create_task(_backup_loop()))
     yield

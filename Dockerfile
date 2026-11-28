@@ -8,6 +8,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 COPY requirements.txt .
+# openssh-client: troubleshooting actions reach the servers through a forced-command SSH key (ops/tt-ops.php)
+RUN apt-get update && apt-get install -y --no-install-recommends openssh-client && rm -rf /var/lib/apt/lists/*
 RUN pip install -r requirements.txt
 
 COPY alembic.ini ./

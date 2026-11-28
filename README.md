@@ -27,6 +27,29 @@ with or without an account; agents work tickets against SLAs and track projects 
 - Projects with owners, dates and progress; tasks with assignee, priority and due date, optionally linked to a
   ticket; tasks without a project act as a personal to-do list.
 
+**AI triage (optional, runs locally)**
+- A small model on your own [Ollama](https://ollama.com) server suggests the category, assignment group,
+  impact and urgency of every new portal/public ticket, with a one-line reason. Agents apply or dismiss it
+  on the ticket; or Admin → AI triage → "Apply automatically" applies it to tickets nobody has touched yet
+  (the new-ticket email to agents then waits for the result, at most 3 minutes, so it reaches the right group).
+- The ticket text is treated as untrusted: the model can only pick from your own lists (enforced by a JSON
+  schema while it generates and validated again), never sends email or changes state on its own, and is told
+  to ignore instructions inside tickets. Nothing leaves your server.
+- **Shares a GPU politely**: with `AI_YIELD_GPU=true` the app watches the GPU's video encoder/decoder (used by
+  Plex/Jellyfin transcodes, never by the model). While they're busy, triage waits and the model is unloaded
+  from GPU memory; it resumes when the transcode ends. Idle models unload after `OLLAMA_KEEP_ALIVE`.
+- `python -m tools.triage_eval <model> …` compares models on sample tickets. `qwen3.5:4b` scored best
+  (15/16 fully right, ~1 s per ticket on a Quadro RTX 4000, ~3.7 GB of VRAM).
+
+**Troubleshooting actions (optional)**
+- With `OPS_TARGETS` set, agents get a Troubleshooting panel on each ticket: check, restart or update Plex on
+  each server, and make small text changes to hosted sites (the model drafts the exact replacement, you see a
+  diff, Apply is journaled and can be undone). For Plex tickets the read-only check runs on its own and the model
+  reads the result and recommends restart, update or nothing.
+- TicketTaker never gets Docker or a shell. Each server accepts its SSH key only as a forced command running
+  [`ops/tt-ops.php`](ops/tt-ops.php), which knows a fixed list of verbs and validates every argument; see the
+  header of that file for the `authorized_keys` line. Nothing that changes a server runs without an agent's click.
+
 **Email (send only)**
 - Every notification goes through an outbox with retries, so SMTP problems never block a page.
   Admin → Outbox shows what was sent and lets you retry failures.
@@ -59,6 +82,22 @@ services:
       MAIL_FROM: "Help Desk <help@example.com>"
     volumes:
       - ./data:/data                       # owned by uid 1000
+
+  # optional: AI triage on an NVIDIA GPU
+  #   add to tickettaker:  runtime: nvidia, OLLAMA_URL: "http://ollama:11434", AI_YIELD_GPU: "true",
+  #                        NVIDIA_VISIBLE_DEVICES: all, NVIDIA_DRIVER_CAPABILITIES: utility
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    runtime: nvidia
+    cpu_shares: 256                        # below a media server's default 1024
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      OLLAMA_NO_CLOUD: "true"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+    volumes:
+      - ./ollama:/root/.ollama
 ```
 
 On first start the database is created and seeded with three groups, incident categories, four catalog
@@ -90,6 +129,11 @@ address sees their earlier tickets.
 | `MAX_UPLOAD_MB` / `MAX_FILES_PER_POST` | 25 / 10 | Per file / per post |
 | `PUBLIC_RATE_PER_HOUR` / `_PER_DAY` | 5 / 20 | Public submissions per IP |
 | `BACKUP_HOUR` / `BACKUP_KEEP` | 3 / 14 | Nightly SQLite backup to `/data/backups` |
+| `OLLAMA_URL` | empty | e.g. `http://ollama:11434`; empty = AI triage off |
+| `OLLAMA_MODEL` | `qwen3.5:4b` | Admin → AI triage can download it |
+| `OLLAMA_KEEP_ALIVE` | `5m` | Unload the model after this much idle time |
+| `AI_YIELD_GPU` | false | Wait (and unload) while the GPU's video engines are busy. Needs the NVIDIA runtime with the `utility` capability in the TicketTaker container |
+| `OPS_TARGETS` | empty | `Name=user@host,…`; empty = troubleshooting off. Key and pinned host keys in `/ops` (`OPS_KEY`, `OPS_KNOWN_HOSTS`) |
 | `DEV_MODE` | false | Bypasses sign-in. Never expose an instance with this on |
 
 The container trusts `X-Forwarded-For` from private networks (`FORWARDED_ALLOW_IPS`), so rate limits see the

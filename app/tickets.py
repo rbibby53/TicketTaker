@@ -120,8 +120,14 @@ def create(db: Session, *, kind: str, title: str, description: str, requester: P
     who = opened_by.label if opened_by else requester.label
     log(db, opened_by or requester, f"Opened by {who} ({source})", ticket=t)
     sla.sync(db, t)
+    from . import triage  # (imports this module)
+
+    ai = source in ("public", "portal") and triage.enabled(db)
+    hold_agents = ai and notify and triage.mode(db) == "auto"  # auto mode emails agents after triage
     if notify:
-        notify_created(db, t, opened_by)
+        notify_created(db, t, opened_by, agents=not hold_agents)
+    if ai:
+        triage.enqueue(db, t, notify_agents_later=hold_agents)
     return t
 
 
@@ -137,7 +143,8 @@ def _label(field: str, v) -> str:
     }.get(field, {}).get(v, str(v))
 
 
-def apply(db: Session, t: Ticket, actor: Person | None, changes: dict, now: datetime | None = None) -> list[str]:
+def apply(db: Session, t: Ticket, actor: Person | None, changes: dict, now: datetime | None = None,
+          notify: bool = True) -> list[str]:
     """Apply field changes (only real changes are logged). Returns the human-readable change list.
     Supported keys: state, hold_reason, impact, urgency, group_id, assignee_id, category_id, project_id,
     resolution_code, resolution_notes, title, kind, watch_list."""
@@ -196,6 +203,8 @@ def apply(db: Session, t: Ticket, actor: Person | None, changes: dict, now: date
     sla.sync(db, t, now)
 
     # notifications for the change itself
+    if not notify:
+        return out
     if t.assignee_id != old["assignee_id"] and t.assignee_id and (not actor or t.assignee_id != actor.id):
         notify_assigned(db, t, actor)
     elif t.group_id != old["group_id"] and not t.assignee_id:
@@ -264,10 +273,11 @@ def _facts(t: Ticket) -> list[tuple[str, str]]:
     return f
 
 
-def notify_created(db: Session, t: Ticket, actor: Person | None) -> None:
+def notify_created(db: Session, t: Ticket, actor: Person | None, requester: bool = True,
+                   agents: bool = True) -> None:
     kind = "request" if t.kind == "request" else "incident"
     greeting = f"Hello {t.requester.name.split()[0]}," if t.requester and t.requester.name else "Hello,"
-    for to in _requester_recipients(t, None):
+    for to in (_requester_recipients(t, None) if requester else []):
         mail.queue(db, to, f"[{t.number}] Received: {t.title}",
                    heading=f"Your {kind} {t.number} has been received",
                    lines=[greeting,
@@ -277,7 +287,7 @@ def notify_created(db: Session, t: Ticket, actor: Person | None) -> None:
                           "The link is private to this ticket; keep this email for reference."],
                    facts=_facts(t), button_url=requester_link(t), button_label=f"View {t.number}",
                    ticket_id=t.id)
-    for to in _agent_recipients(db, t, actor):
+    for to in (_agent_recipients(db, t, actor) if agents else []):
         mail.queue(db, to, f"[{t.number}] New {t.kind}: {t.title}", heading=f"New {t.kind} {t.number}",
                    lines=[f"From {t.requester.label}" + (f" <{t.requester.email}>" if t.requester.email else "")],
                    quote=t.description[:4000] or None, facts=_facts(t), button_url=agent_link(t),

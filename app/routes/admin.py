@@ -13,7 +13,7 @@ from ..auth import require_admin, verify_csrf
 from ..catalog import clean_fields
 from ..config import get_settings
 from ..db import get_db
-from ..models import (CatalogItem, Category, Group, OutboxMail, Person, SlaDefinition, Ticket, utcnow)
+from ..models import (CatalogItem, Category, Group, OutboxMail, Person, SlaDefinition, Ticket, priority_for, utcnow)
 from ..templating import flash, render
 from .common import clean_email, int_or_none, read_form, text
 
@@ -290,6 +290,116 @@ async def mail_test(request: Request, user: Person = Depends(require_admin), db:
     sent = mail.send_due(db)
     flash(request, f"SMTP login OK. Test message {'sent' if sent else 'queued'} to {to}.")
     return RedirectResponse("/admin", status_code=303)
+
+
+# ------------------------------------------------------------------ AI triage
+
+
+_pull_state = {"running": False, "error": None}
+
+
+@router.get("/ai")
+def ai_page(request: Request, user: Person = Depends(require_admin), db: Session = Depends(get_db)):
+    from .. import triage
+    from ..models import TicketTriage
+
+    status = triage.server_status() if get_settings().ollama_url else None
+    rows = db.scalars(select(TicketTriage).where(TicketTriage.status != "pending")
+                      .order_by(TicketTriage.id.desc()).limit(25)).all()
+    counts = dict(db.execute(select(TicketTriage.decision, func.count()).where(TicketTriage.status == "done")
+                             .group_by(TicketTriage.decision)).all())
+    pending = db.scalar(select(func.count()).select_from(TicketTriage).where(TicketTriage.status == "pending")) or 0
+    done = sum(counts.values())
+    times = sorted(r.duration_ms for r in rows if r.duration_ms)
+    from .. import ops
+
+    opsx = None
+    if ops.enabled():
+        site_map = ops.sites(refresh=True)
+        opsx = {"ping": ops.ping_all(), "auto": appsettings.get(db, "ops_auto_checks"),
+                "sites": {tg: sorted(k for k, v in site_map.items() if v["target"] == tg) for tg in ops.targets()}}
+    return render(request, "admin/ai.html", {"ops": opsx,
+        "mode": triage.mode(db), "saved_mode": appsettings.get(db, "ai_mode"), "status": status, "rows": rows,
+        "counts": counts, "done": done, "pending": pending, "pull": _pull_state, "busy": triage.gpu_busy(),
+        "median_ms": times[len(times) // 2] if times else None, "s": get_settings(),
+        "test": request.session.pop("ai_test", None)})
+
+
+@router.post("/ai", dependencies=[Depends(verify_csrf)])
+async def ai_save(request: Request, user: Person = Depends(require_admin), db: Session = Depends(get_db)):
+    form = await read_form(request)
+    m = form.get("ai_mode")
+    if m in ("off", "suggest", "auto"):
+        appsettings.put(db, "ai_mode", m)
+        db.commit()
+        flash(request, {"off": "AI triage is off.", "suggest": "AI suggestions are on; agents apply them.",
+                        "auto": "AI triage applies itself to new, untouched tickets."}[m])
+    return RedirectResponse("/admin/ai", status_code=303)
+
+
+@router.post("/ai/ops", dependencies=[Depends(verify_csrf)])
+async def ai_ops_save(request: Request, user: Person = Depends(require_admin), db: Session = Depends(get_db)):
+    form = await read_form(request)
+    appsettings.put(db, "ops_auto_checks", form.get("ops_auto_checks") == "on")
+    db.commit()
+    flash(request, "Saved.")
+    return RedirectResponse("/admin/ai#ops", status_code=303)
+
+
+@router.post("/ai/test", dependencies=[Depends(verify_csrf)])
+async def ai_test(request: Request, user: Person = Depends(require_admin), db: Session = Depends(get_db)):
+    import asyncio
+
+    from .. import triage
+    from ..models import Category, Group, Ticket
+
+    form = await read_form(request)
+    t = Ticket(number="TEST", kind="request" if form.get("kind") == "request" else "incident",
+               title=text(form, "title", 200, True, "Title"), description=text(form, "description", 4000),
+               impact=3, urgency=3, access_salt="-")
+    opts = triage.options(db)
+    try:
+        sug, ms = await asyncio.to_thread(triage.ask_model, opts, triage.ticket_text(t))
+        cat = db.get(Category, sug["category_id"]) if sug["category_id"] else None
+        grp = db.get(Group, sug["group_id"])
+        request.session["ai_test"] = {"title": t.title, "ok": True, "ms": ms, "category": cat.name if cat else "No match",
+                                      "group": grp.name, "impact": sug["impact"], "urgency": sug["urgency"],
+                                      "priority": priority_for(sug["impact"], sug["urgency"]), "reason": sug["reason"]}
+    except triage.TriageError as e:
+        request.session["ai_test"] = {"title": t.title, "ok": False, "error": str(e)}
+    return RedirectResponse("/admin/ai#test", status_code=303)
+
+
+@router.post("/ai/pull", dependencies=[Depends(verify_csrf)])
+async def ai_pull(request: Request, user: Person = Depends(require_admin)):
+    import threading
+
+    from .. import triage
+
+    if not _pull_state["running"]:
+        def go():
+            _pull_state.update(running=True, error=None)
+            _pull_state["error"] = triage.pull_model()
+            _pull_state["running"] = False
+        threading.Thread(target=go, daemon=True).start()
+    flash(request, "Downloading the model. This can take a few minutes; refresh to check.")
+    return RedirectResponse("/admin/ai", status_code=303)
+
+
+@router.post("/ai/backfill", dependencies=[Depends(verify_csrf)])
+async def ai_backfill(request: Request, user: Person = Depends(require_admin), db: Session = Depends(get_db)):
+    from .. import triage
+    from ..models import OPEN_STATES, TicketTriage
+
+    if not triage.enabled(db):
+        raise HTTPException(400, "AI triage is off.")
+    have = select(TicketTriage.ticket_id)
+    rows = db.scalars(select(Ticket).where(Ticket.state.in_(OPEN_STATES), Ticket.id.not_in(have))).all()
+    for t in rows:
+        triage.enqueue(db, t)
+    db.commit()
+    flash(request, f"{len(rows)} open ticket(s) queued for a suggestion.")
+    return RedirectResponse("/admin/ai", status_code=303)
 
 
 # ------------------------------------------------------------------ backups

@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% from "_macros.html" import prio with context %}
+{% block title %}AI triage{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Administration</h1></div></div>
+{% include "admin/_nav.html" %}
+
+{% if not s.ollama_url %}
+<div class="notice info"><p>AI triage needs a local <a href="https://ollama.com" rel="noopener">Ollama</a> server. Set <code>OLLAMA_URL</code> (and optionally <code>OLLAMA_MODEL</code>) and restart. Ticket text never leaves your server.</p></div>
+{% else %}
+<div class="grid two">
+  <form class="panel" method="post" action="/admin/ai">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="hd"><h2>Mode</h2></div>
+    <div class="bd">
+      <p class="muted">New tickets from the portal and the public form get a suggested category, assignment group, impact and urgency. The model can only choose from your own lists, and it never sends email or changes state on its own.</p>
+      <label class="check"><input type="radio" name="ai_mode" value="off" {% if saved_mode == 'off' %}checked{% endif %}> <span><strong>Off</strong></span></label>
+      <label class="check"><input type="radio" name="ai_mode" value="suggest" {% if saved_mode == 'suggest' %}checked{% endif %}> <span><strong>Suggest</strong>: agents see the suggestion on the ticket and apply or dismiss it</span></label>
+      <label class="check"><input type="radio" name="ai_mode" value="auto" {% if saved_mode == 'auto' %}checked{% endif %}> <span><strong>Apply automatically</strong> to new tickets nobody has touched yet. The new-ticket email to agents waits for the result (at most 3 minutes) so it goes to the right group.</span></label>
+    </div>
+    <div class="ft"><button class="btn primary" type="submit">Save</button></div>
+  </form>
+
+  <section class="panel">
+    <div class="hd"><h2>Model server</h2></div>
+    <div class="bd">
+      <dl class="facts">
+        <dt>Server</dt><dd>{% if status.reachable %}Ollama {{ status.version }}{% else %}<span class="overdue">Not reachable</span>{% endif %}</dd>
+        <dt>Model</dt><dd><code>{{ status.model }}</code> {% if status.installed %}· downloaded{% if status.loaded %} · in memory{% endif %}{% elif status.reachable %}· <span class="overdue">not downloaded</span>{% endif %}</dd>
+        <dt>GPU sharing</dt><dd>{% if not s.ai_yield_gpu %}Off{% elif busy %}<span class="overdue">Paused</span>: {{ busy }}{% else %}On: pauses and frees GPU memory while Plex transcodes{% endif %}</dd>
+        <dt>Queue</dt><dd>{{ pending }} waiting</dd>
+        {% if median_ms %}<dt>Typical time</dt><dd>{{ "%.1f" | format(median_ms / 1000) }} s per ticket</dd>{% endif %}
+        <dt>Agent decisions</dt><dd>{{ counts.get('applied', 0) }} applied, {{ counts.get('auto', 0) }} automatic, {{ counts.get('matched', 0) }} already matched, {{ counts.get('dismissed', 0) }} dismissed, {{ counts.get('', 0) }} open</dd>
+      </dl>
+      {% if status.error and not status.reachable %}<p class="err mt-s">{{ status.error }}</p>{% endif %}
+      {% if pull.running %}<p class="muted mt-s">Downloading the model…</p>{% elif pull.error %}<p class="err mt-s">Download failed: {{ pull.error }}</p>{% endif %}
+    </div>
+    <div class="ft actions">
+      {% if status.reachable and not status.installed and not pull.running %}
+      <form method="post" action="/admin/ai/pull" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn primary" type="submit">Download model</button></form>
+      {% endif %}
+      {% if mode != "off" %}
+      <form method="post" action="/admin/ai/backfill" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Suggest for open tickets without one</button></form>
+      {% endif %}
+    </div>
+  </section>
+</div>
+
+{% endif %}
+
+{% if ops %}
+<section class="panel" id="ops">
+  <div class="hd"><h2>Troubleshooting servers</h2><span class="muted">Reached through the ops helper: a fixed list of actions, nothing else.</span></div>
+  <div class="bd flush tablewrap">
+    <table class="list">
+      <thead><tr><th>Server</th><th>Helper</th><th>Sites it can edit</th></tr></thead>
+      <tbody>
+      {% for tg, p in ops.ping.items() %}
+      <tr><td class="title">{{ tg }}</td>
+        <td>{% if p.ok %}<span class="badge st-active">Answering</span>{% else %}<span class="badge st-on_hold">Not reachable</span> <span class="meta">{{ p.error }}</span>{% endif %}</td>
+        <td class="meta">{{ ops.sites.get(tg, []) | join(", ") or "—" }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <form class="ft actions" method="post" action="/admin/ai/ops">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="check mb0"><input type="checkbox" name="ops_auto_checks" {% if ops.auto %}checked{% endif %}> Run the read-only Plex check on its own when a ticket is about Plex</label>
+    <button class="btn small" type="submit">Save</button>
+  </form>
+</section>
+{% endif %}
+
+{% if s.ollama_url %}
+<section class="panel" id="test">
+  <div class="hd"><h2>Try it</h2><span class="muted">Nothing is saved.</span></div>
+  <form class="bd" method="post" action="/admin/ai/test">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="row">
+      <div class="field"><label for="tt">Short description</label><input type="text" id="tt" name="title" required maxlength="200" value="{{ test.title if test else '' }}"></div>
+      <div class="field"><label for="tk">Type</label><select id="tk" name="kind"><option value="incident">Incident</option><option value="request">Request</option></select></div>
+    </div>
+    <div class="field"><label for="td">Description</label><textarea id="td" name="description" maxlength="4000"></textarea></div>
+    <button class="btn" type="submit">Get a suggestion</button>
+    {% if test %}
+    <div class="notice {{ 'info' if test.ok else 'error' }} mt">
+      {% if test.ok %}
+      <div><p><strong>{{ test.category }}</strong> · {{ test.group }} · impact {{ LEVELS[test.impact] | lower }}, urgency {{ LEVELS[test.urgency] | lower }} → {{ prio(test.priority) }} <span class="muted">({{ "%.1f" | format(test.ms / 1000) }} s)</span></p>
+      <p class="muted">{{ test.reason }}</p></div>
+      {% else %}<p>{{ test.error }}</p>{% endif %}
+    </div>
+    {% endif %}
+  </form>
+</section>
+
+<section class="panel">
+  <div class="hd"><h2>Recent suggestions</h2></div>
+  <div class="bd flush tablewrap">
+    <table class="list">
+      <thead><tr><th>Ticket</th><th>Suggested</th><th>Decision</th><th class="hide-sm">Time</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+      <tr>
+        <td class="num"><a href="/tickets/{{ r.ticket.number }}">{{ r.ticket.number }}</a></td>
+        <td>{% if r.status == "done" %}<span class="meta">{{ r.reason }}</span>{% else %}<span class="overdue">Failed</span> <span class="meta">{{ r.error[:120] }}</span>{% endif %}</td>
+        <td class="meta nowrap">{{ {"applied": "Applied", "auto": "Automatic", "dismissed": "Dismissed", "matched": "Already matched", "": "Open"}.get(r.decision, r.decision) if r.status == "done" else "—" }}</td>
+        <td class="meta nowrap hide-sm">{{ "%.1f s" | format((r.duration_ms or 0) / 1000) if r.duration_ms else "—" }}</td>
+      </tr>
+      {% else %}<tr><td colspan="4" class="empty">No suggestions yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

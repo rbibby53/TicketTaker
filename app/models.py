@@ -197,6 +197,8 @@ class Ticket(Base):
     slas: Mapped[list["TicketSla"]] = relationship(back_populates="ticket", order_by="TicketSla.id",
                                                    cascade="all, delete-orphan")
     tasks: Mapped[list["Task"]] = relationship(back_populates="ticket")
+    triage: Mapped["TicketTriage | None"] = relationship(back_populates="ticket", uselist=False,
+                                                         cascade="all, delete-orphan")
 
     @property
     def is_open(self) -> bool:
@@ -310,6 +312,77 @@ class TicketSla(Base):
     stopped_at: Mapped[datetime | None] = mapped_column(DateTime)
 
     ticket: Mapped[Ticket] = relationship(back_populates="slas")
+
+
+# ------------------------------------------------------------------ AI triage
+
+
+class TicketTriage(Base):
+    """A local model's suggestion for a ticket (see app/triage.py)."""
+    __tablename__ = "ticket_triage"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"), unique=True)
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)  # pending|done|failed
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    waiting: Mapped[str] = mapped_column(String(120), default="")  # why it is paused, e.g. Plex using the GPU
+    category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id", ondelete="SET NULL"))
+    group_id: Mapped[int | None] = mapped_column(ForeignKey("groups.id", ondelete="SET NULL"))
+    impact: Mapped[int | None] = mapped_column(Integer)
+    urgency: Mapped[int | None] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(Text, default="")
+    model: Mapped[str] = mapped_column(String(120), default="")
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    error: Mapped[str] = mapped_column(Text, default="")
+    # the ticket's values when it was queued: auto mode only applies if nobody changed them since
+    orig_category_id: Mapped[int | None] = mapped_column(Integer)
+    orig_group_id: Mapped[int | None] = mapped_column(Integer)
+    orig_impact: Mapped[int | None] = mapped_column(Integer)
+    orig_urgency: Mapped[int | None] = mapped_column(Integer)
+    notify_pending: Mapped[bool] = mapped_column(Boolean, default=False)  # auto mode holds the agent email
+    service: Mapped[str] = mapped_column(String(20), default="")  # plex | website | other (ops integration)
+    site: Mapped[str] = mapped_column(String(120), default="")  # site domain the ticket is about, if any
+    decision: Mapped[str] = mapped_column(String(20), default="")  # "" | applied | dismissed | auto
+    decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("people.id"))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    ticket: Mapped["Ticket"] = relationship(back_populates="triage")
+    decided_by: Mapped["Person | None"] = relationship()
+
+
+class OpsRun(Base):
+    """One troubleshooting action run on a server through the ops helper (see app/ops.py)."""
+    __tablename__ = "ops_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticket_id: Mapped[int | None] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"), index=True)
+    target: Mapped[str] = mapped_column(String(40))
+    action: Mapped[str] = mapped_column(String(40))
+    payload_json: Mapped[str] = mapped_column(Text, default="{}")
+    status: Mapped[str] = mapped_column(String(20), default="running", index=True)  # running | ok | failed
+    result_json: Mapped[str] = mapped_column(Text, default="{}")
+    auto: Mapped[bool] = mapped_column(Boolean, default=False)
+    started_by_id: Mapped[int | None] = mapped_column(ForeignKey("people.id"))
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    started_by: Mapped["Person | None"] = relationship()
+
+    @property
+    def payload(self) -> dict:
+        try:
+            return json.loads(self.payload_json or "{}")
+        except ValueError:
+            return {}
+
+    @property
+    def result(self) -> dict:
+        try:
+            return json.loads(self.result_json or "{}")
+        except ValueError:
+            return {}
 
 
 # ------------------------------------------------------------------ service catalog

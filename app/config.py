@@ -44,6 +44,21 @@ class Settings(BaseSettings):
     public_rate_per_day: int = 20
     pow_max_number: int = 60000
 
+    # AI triage with a local Ollama server. Empty OLLAMA_URL = feature off.
+    ollama_url: str = ""
+    ollama_model: str = "qwen3.5:4b"
+    ollama_timeout: int = 120
+    ollama_keep_alive: str = "5m"  # unload the model from GPU memory after this much idle time
+    # Give way to video work (e.g. Plex transcoding): while the GPU's encoder/decoder is busy, triage waits and the
+    # model is unloaded from GPU memory. Needs nvidia-smi in this container (NVIDIA runtime, "utility" capability).
+    ai_yield_gpu: bool = False
+
+    # Troubleshooting actions through the ops helper (ops/tt-ops.php run as an SSH forced command).
+    # OPS_TARGETS="GLaDOS=root@10.10.5.10,Wheatley=root@10.20.5.5"; empty = feature off.
+    ops_targets: str = ""
+    ops_key: str = "/ops/id_ed25519"
+    ops_known_hosts: str = "/ops/known_hosts"
+
     backup_hour: int = 3
     backup_keep: int = 14
 
