@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_macros.html" import uploader with context %}
+{% block title %}{{ a.number if a else "New article" }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/kb">Knowledge base</a> / {{ a.number if a else "New article" }}</div>
+<div class="pagehead"><div><h1>{{ "Edit " ~ a.number if a else "New article" }}</h1><div class="sub">Write in Markdown: **bold**, _italic_, lists, links, ## headings, tables.</div></div></div>
+<form class="split" method="post" action="{{ '/kb/' ~ a.number ~ '/edit' if a else '/kb/new' }}" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="panel">
+    <div class="bd">
+      <div class="field"><label for="title" class="req">Title</label><input type="text" id="title" name="title" maxlength="200" required value="{{ a.title if a else '' }}"></div>
+      <div class="field"><label for="summary">Summary</label><input type="text" id="summary" name="summary" maxlength="400" value="{{ a.summary if a else '' }}"><div class="help">One sentence shown in search results.</div></div>
+      <div class="field"><label for="body">Article</label><textarea id="body" name="body" class="tall mono">{{ a.body if a else '' }}</textarea></div>
+      {{ uploader("files", "Files and images") }}
+      {% if a and a.attachments %}
+      <fieldset><legend>Attached</legend>
+        {% for f in a.attachments %}<label class="check"><input type="checkbox" name="remove_file" value="{{ f.id }}"> Remove <a href="/files/{{ f.id }}/{{ f.filename | urlencode }}">{{ f.filename }}</a> <span class="muted">· link: <code>/files/{{ f.id }}/{{ f.filename | urlencode }}</code></span></label>{% endfor %}
+      </fieldset>
+      {% endif %}
+    </div>
+  </div>
+  <aside class="panel sidebox">
+    <div class="hd"><h2>Publishing</h2></div>
+    <div class="bd">
+      <div class="field"><label for="state">State</label><select id="state" name="state">{% for k, v in KB_STATES.items() %}<option value="{{ k }}" {% if (a.state if a else 'draft') == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="visibility">Who can read it</label><select id="visibility" name="visibility">{% for k, v in KB_VISIBILITY.items() %}<option value="{{ k }}" {% if (a.visibility if a else 'public') == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="category">Category</label><input type="text" id="category" name="category" maxlength="80" value="{{ a.category if a else 'General' }}"></div>
+    </div>
+    <div class="ft actions"><button class="btn primary" type="submit">Save</button><a class="btn" href="{{ '/kb/' ~ a.number if a else '/kb' }}">Cancel</a></div>
+  </aside>
+</form>
+{% endblock %}

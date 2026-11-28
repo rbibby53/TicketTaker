@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block title %}Knowledge base{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div><h1>Knowledge base</h1><div class="sub">Answers to common questions and how-to guides.</div></div>
+  {% if user and user.is_agent %}<div class="actions"><a class="btn primary" href="/kb/new">{{ icon("plus") }} New article</a></div>{% endif %}
+</div>
+<div class="split">
+  <div class="panel">
+    <form class="filters" method="get" action="/kb" role="search">
+      <div class="f grow"><label for="q">Search</label><input type="search" id="q" name="q" value="{{ q }}" placeholder="Keywords or KB number"></div>
+      {% if cat %}<input type="hidden" name="cat" value="{{ cat }}">{% endif %}
+      <button class="btn" type="submit">Search</button>
+    </form>
+    {% if rows %}
+    <ul class="linklist">
+      {% for a in rows %}
+      <li>
+        <a href="/kb/{{ a.number }}"><strong>{{ a.title }}</strong></a>
+        {% if a.state != "published" %} <span class="tag">{{ KB_STATES[a.state] }}</span>{% endif %}
+        {% if a.visibility != "public" %} <span class="tag">{{ "Signed-in only" if a.visibility == "signed_in" else "Agents only" }}</span>{% endif %}
+        <div class="meta">{{ a.number }} · {{ a.category }}{% if a.summary %} · {{ a.summary | plain(140) }}{% endif %}</div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="empty">No articles match{% if q %} “{{ q }}”{% endif %}. <a href="/report">Report an issue</a> or <a href="/catalog">submit a request</a> and we'll help directly.</div>
+    {% endif %}
+  </div>
+  <aside class="panel">
+    <div class="hd"><h2>Categories</h2></div>
+    <ul class="linklist">
+      <li><a href="/kb{% if q %}?q={{ q | urlencode }}{% endif %}" class="{{ 'muted' if cat }}">All categories</a></li>
+      {% for c, n in cats %}<li><a href="/kb?cat={{ c | urlencode }}{% if q %}&q={{ q | urlencode }}{% endif %}">{{ c }}</a> <span class="meta">{{ n }}</span></li>{% endfor %}
+    </ul>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Sign in (development){% endblock %}
+{% block wrapclass %}narrow{% endblock %}
+{% block content %}
+<div class="notice warn"><p><strong>Development mode.</strong> Sign-in is bypassed. Never expose this instance.</p></div>
+<div class="grid two">
+  <form class="panel" method="post" action="/dev-login">
+    <div class="hd"><h2>Existing person</h2></div>
+    <div class="bd">
+      {% for p in people %}<label class="check"><input type="radio" name="person_id" value="{{ p.id }}" {% if loop.first %}checked{% endif %}> {{ p.label }} <span class="muted">{{ "admin" if p.is_admin else ("agent" if p.is_agent else "requester") }}</span></label>{% else %}<p class="muted">Nobody yet.</p>{% endfor %}
+      <button class="btn primary mt" type="submit">Sign in</button>
+    </div>
+  </form>
+  <form class="panel" method="post" action="/dev-login">
+    <div class="hd"><h2>New person</h2></div>
+    <div class="bd">
+      <div class="field"><label for="new_name">Name</label><input type="text" id="new_name" name="new_name" required></div>
+      <div class="field"><label for="role">Role</label><select id="role" name="role"><option value="admin">Admin</option><option value="agent">Agent</option><option value="requester">Requester</option></select></div>
+      <button class="btn primary" type="submit">Create and sign in</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

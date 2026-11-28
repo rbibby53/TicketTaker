@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "_macros.html" import err, uploader with context %}
+{% block title %}New ticket{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/tickets">Tickets</a> / New</div>
+<div class="pagehead"><div><h1>New ticket</h1><div class="sub">Log something on someone's behalf, or for yourself.</div></div></div>
+<form class="split" method="post" action="/tickets/new" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="panel">
+    <div class="bd">
+      <div class="field"><label>Type</label>
+        <div class="choices inline">{% for k, v in KINDS.items() %}<label class="check"><input type="radio" name="kind" value="{{ k }}" {% if (values.get('kind') or kind) == k %}checked{% endif %}> {{ v }}</label>{% endfor %}</div></div>
+      <div class="field {% if errors.get('title') %}has-err{% endif %}"><label for="title" class="req">Short description</label>
+        <input type="text" id="title" name="title" maxlength="200" required value="{{ values.get('title') or '' }}">{{ err(errors, 'title') }}</div>
+      <div class="field"><label for="description">Description</label><textarea id="description" name="description" class="tall">{{ values.get('description') or '' }}</textarea></div>
+      <div class="row">
+        <div class="field {% if errors.get('requester_email') %}has-err{% endif %}"><label for="requester_email">Requester email</label>
+          <input type="email" id="requester_email" name="requester_email" value="{{ values.get('requester_email') or '' }}" placeholder="Leave empty for yourself">{{ err(errors, 'requester_email') }}</div>
+        <div class="field"><label for="requester_name">Requester name</label><input type="text" id="requester_name" name="requester_name" value="{{ values.get('requester_name') or '' }}"></div>
+      </div>
+      <label class="check"><input type="checkbox" name="notify_requester" checked> Email the requester a confirmation with their ticket link</label>
+      <div class="mt">{{ uploader() }}</div>
+    </div>
+  </div>
+  <aside class="panel sidebox">
+    <div class="hd"><h2>Classification</h2></div>
+    <div class="bd">
+      <div class="row">
+        <div class="field"><label for="impact">Impact</label><select id="impact" name="impact">{% for k, v in LEVELS.items() %}<option value="{{ k }}" {% if k == 3 %}selected{% endif %}>{{ k }} - {{ v }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="urgency">Urgency</label><select id="urgency" name="urgency">{% for k, v in LEVELS.items() %}<option value="{{ k }}" {% if k == 3 %}selected{% endif %}>{{ k }} - {{ v }}</option>{% endfor %}</select></div>
+      </div>
+      <div class="field"><label for="category_id">Category</label><select id="category_id" name="category_id"><option value="">None</option>{% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="group_id">Assignment group</label><select id="group_id" name="group_id"><option value="">Default</option>{% for g in groups %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="assignee_id">Assigned to</label><select id="assignee_id" name="assignee_id"><option value="">Unassigned</option>{% for a in agents %}<option value="{{ a.id }}" {% if a.id == user.id %}selected{% endif %}>{{ a.label }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="project_id">Project</label><select id="project_id" name="project_id"><option value="">None</option>{% for p in projects %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div>
+    </div>
+    <div class="ft actions"><button class="btn primary" type="submit">Create</button><a class="btn" href="/tickets">Cancel</a></div>
+  </aside>
+</form>
+{% endblock %}

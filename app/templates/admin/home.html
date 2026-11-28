@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Admin{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Administration</h1></div></div>
+{% include "admin/_nav.html" %}
+<div class="grid four keep">
+  <div class="panel stat"><div class="n">{{ stats.tickets }}</div><div class="l">Tickets</div></div>
+  <div class="panel stat"><div class="n">{{ stats.people }}</div><div class="l">People ({{ stats.agents }} agents)</div></div>
+  <a class="panel stat" href="/admin/outbox?status=queued"><div class="n">{{ stats.queued }}</div><div class="l">Emails queued</div></a>
+  <a class="panel stat {{ 'alert' if stats.failed }}" href="/admin/outbox?status=failed"><div class="n">{{ stats.failed }}</div><div class="l">Emails failed</div></a>
+</div>
+<div class="grid two mt">
+  <section class="panel">
+    <div class="hd"><h2>Outgoing mail</h2></div>
+    <div class="bd">
+      <dl class="facts">
+        <dt>SMTP server</dt><dd>{% if s.smtp_host %}{{ s.smtp_host }}:{{ s.smtp_port }} ({{ s.smtp_security }}){% else %}<span class="overdue">Not configured</span>{% endif %}</dd>
+        <dt>From</dt><dd>{{ s.mail_from }}</dd>
+      </dl>
+      <form method="post" action="/admin/mail-test" class="mt">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <div class="field"><label for="to">Send a test message to</label><input type="email" id="to" name="to" value="{{ user.email or '' }}"></div>
+        <button class="btn" type="submit">Test SMTP and send</button>
+      </form>
+    </div>
+  </section>
+  <section class="panel">
+    <div class="hd"><h2>Sign-in and roles</h2></div>
+    <div class="bd">
+      <dl class="facts">
+        <dt>Identity provider</dt><dd>{{ s.oidc_issuer or "development mode" }}</dd>
+        <dt>Agent group</dt><dd><code>{{ s.oidc_agent_group or "(not set)" }}</code></dd>
+        <dt>Admin group</dt><dd><code>{{ s.oidc_admin_group or "(not set)" }}</code></dd>
+      </dl>
+      <p class="muted mt mb0">Roles come from the identity provider's group claim and update at each sign-in. Everyone else who signs in is a requester.</p>
+    </div>
+  </section>
+</div>
+{% endblock %}

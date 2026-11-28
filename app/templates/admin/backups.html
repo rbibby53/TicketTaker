@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Backups{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Administration</h1></div>
+  <form method="post" action="/admin/backups/run" class="actions"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Back up now</button></form></div>
+{% include "admin/_nav.html" %}
+{% if err %}<div class="notice warn"><p>{{ err }}</p></div>{% endif %}
+<div class="panel">
+  <div class="hd"><h2>Database backups</h2><span class="muted">Nightly at {{ "%02d" | format(s.backup_hour) }}:00, newest {{ s.backup_keep }} kept. Attachments live in <code>{{ s.data_dir }}/attachments</code>; back up the data folder for those.</span></div>
+  <div class="bd flush tablewrap">
+    <table class="list">
+      <thead><tr><th>File</th><th>Size</th><th>Written</th></tr></thead>
+      <tbody>
+      {% for b in rows %}<tr><td class="num"><a href="/admin/backups/{{ b.name }}">{{ b.name }}</a></td><td class="meta">{{ b.size | size }}</td><td class="meta">{{ b.when.strftime("%b %-d, %Y %-I:%M %p") }}</td></tr>
+      {% else %}<tr><td colspan="3" class="empty">No backups yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

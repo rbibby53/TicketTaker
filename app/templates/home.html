@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, state with context %}
+{% block title %}Help{% endblock %}
+{% block hero %}
+<section class="hero">
+  <div class="wrap">
+    <h1>{{ portal.portal_title }}</h1>
+    {% if portal.portal_intro %}<p>{{ portal.portal_intro }}</p>{% endif %}
+    <form class="bigsearch" action="/kb" method="get" role="search">
+      <label class="sr-only" for="kbq">Search the knowledge base</label>
+      <input id="kbq" type="search" name="q" placeholder="Search for answers, e.g. reset passkey" autocomplete="off">
+      <button class="btn primary" type="submit">{{ icon("search") }} Search</button>
+    </form>
+  </div>
+</section>
+{% endblock %}
+{% block content %}
+<div class="grid two">
+  <a class="panel entry" href="/report">
+    <span class="ico">{{ icon("alert", "lg") }}</span>
+    <span><h3>Report an issue</h3><p>Something is broken, unavailable or not working as expected.</p></span>
+  </a>
+  <a class="panel entry" href="/catalog">
+    <span class="ico">{{ icon("request", "lg") }}</span>
+    <span><h3>Submit a request</h3><p>Ask for access, a change, help with a device, or something new.</p></span>
+  </a>
+</div>
+
+{% if mine %}
+<div class="panel mt">
+  <div class="hd"><h2>Your open tickets</h2><a href="/my">View all</a></div>
+  <div class="bd flush tablewrap">
+    <table class="list">
+      <tbody>
+      {% for t in mine %}
+        <tr><td class="num"><a href="/t/{{ t.number }}">{{ t.number }}</a></td><td class="title"><a href="/t/{{ t.number }}">{{ t.title }}</a></td><td class="nowrap">{{ state(t.state) }}</td><td class="meta nowrap hide-sm">Updated {{ t.updated_at | ago }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="split mt">
+  <section class="panel">
+    <div class="hd"><h2>Popular requests</h2><a href="/catalog">Browse the catalog</a></div>
+    <div class="bd">
+      {% if items %}
+      <div class="items">
+        {% for i in items %}
+        <a class="panel item" href="/catalog/{{ i.slug }}"><span class="ico">{{ icon(i.icon or "request") }}</span><span><strong>{{ i.name }}</strong><span>{{ i.summary }}</span></span></a>
+        {% endfor %}
+      </div>
+      {% else %}<p class="muted">No catalog items yet.</p>{% endif %}
+    </div>
+  </section>
+  <section class="panel">
+    <div class="hd"><h2>Knowledge base</h2><a href="/kb">All articles</a></div>
+    {% if articles %}
+    <ul class="linklist">
+      {% for a in articles %}<li><a href="/kb/{{ a.number }}">{{ a.title }}</a>{% if a.summary %}<div class="meta">{{ a.summary | plain(110) }}</div>{% endif %}</li>{% endfor %}
+    </ul>
+    {% else %}<div class="empty">No articles yet.</div>{% endif %}
+    <div class="ft"><a href="/find">{{ icon("mail") }} Lost your ticket link? Get it emailed again</a></div>
+  </section>
+</div>
+{% endblock %}

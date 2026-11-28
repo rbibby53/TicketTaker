@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Portal and hours{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Administration</h1></div></div>
+{% include "admin/_nav.html" %}
+<form method="post" action="/admin/settings" class="grid two">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <section class="panel">
+    <div class="hd"><h2>Portal</h2></div>
+    <div class="bd">
+      <div class="field"><label for="support_name">Name shown in the header and emails</label><input type="text" id="support_name" name="support_name" maxlength="80" value="{{ cfg.support_name }}"></div>
+      <div class="field"><label for="portal_title">Home page heading</label><input type="text" id="portal_title" name="portal_title" maxlength="120" value="{{ cfg.portal_title }}"></div>
+      <div class="field"><label for="portal_intro">Home page introduction</label><textarea id="portal_intro" name="portal_intro" maxlength="600">{{ cfg.portal_intro }}</textarea></div>
+      <label class="check"><input type="checkbox" name="public_form" {% if cfg.public_form %}checked{% endif %}> Allow tickets without signing in (public form, spam-checked)</label>
+      <div class="field mt"><label for="default_group_id">Default assignment group</label>
+        <select id="default_group_id" name="default_group_id">{% for g in groups %}<option value="{{ g.id }}" {% if cfg.default_group_id == g.id %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select>
+        <div class="help">Used when the category or catalog item doesn't name a group.</div></div>
+      <div class="field mb0"><label for="auto_close_days">Close resolved tickets after (days)</label><input type="number" id="auto_close_days" name="auto_close_days" min="0" max="90" value="{{ cfg.auto_close_days }}" class="w-auto"><div class="help">0 = never close automatically.</div></div>
+    </div>
+  </section>
+  <section class="panel">
+    <div class="hd"><h2>Business hours</h2></div>
+    <div class="bd">
+      <p class="muted">Used by SLAs with the "business hours" schedule. Time zone: {{ settings.timezone }}.</p>
+      <fieldset><legend>Days</legend><div class="choices inline">
+        {% for d in range(7) %}<label class="check"><input type="checkbox" name="bh_days" value="{{ d }}" {% if d in cfg.business_hours.days %}checked{% endif %}> {{ ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d] }}</label>{% endfor %}
+      </div></fieldset>
+      <div class="row">
+        <div class="field"><label for="bh_start">Opens</label><input type="time" id="bh_start" name="bh_start" value="{{ cfg.business_hours.start }}"></div>
+        <div class="field"><label for="bh_end">Closes</label><input type="time" id="bh_end" name="bh_end" value="{{ cfg.business_hours.end }}"></div>
+      </div>
+      <div class="field mb0"><label for="bh_holidays">Holidays</label><textarea id="bh_holidays" name="bh_holidays" class="mono" placeholder="2026-12-25">{{ cfg.business_hours.holidays | join("\n") }}</textarea><div class="help">One date per line (YYYY-MM-DD). SLA clocks don't run on these days.</div></div>
+    </div>
+    <div class="ft"><button class="btn primary" type="submit">Save settings</button></div>
+  </section>
+</form>
+{% endblock %}

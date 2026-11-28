@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, state, prio, slaflag, filelist, initials, uploader, tstate with context %}
+{% block title %}{{ t.number }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/tickets">Tickets</a> / {{ t.number }}</div>
+<div class="pagehead">
+  <div>
+    <div class="tickethead"><span class="num">{{ t.number }}</span><span class="tag">{{ KINDS[t.kind] }}</span>{{ state(t.state) }}{{ prio(t.priority) }}
+      {% for v in slas %}{% if v.status in ("breached", "at_risk") and v.sla.stage != "achieved" %}{{ slaflag(v.status) }}{% endif %}{% endfor %}</div>
+    <h1>{{ t.title }}</h1>
+    <div class="sub">Opened {{ t.created_at | local }} by {{ t.opened_by.label if t.opened_by else t.requester.label }} via {{ {"public": "public form", "portal": "portal", "agent": "agent"}.get(t.source, t.source) }}</div>
+  </div>
+  <div class="actions">
+    {% if t.assignee_id != user.id and t.is_open %}
+    <form method="post" action="/tickets/{{ t.number }}/update" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit" name="action" value="assign_me">Assign to me</button>
+    </form>
+    {% endif %}
+    {% if t.is_open %}<a class="btn primary" href="#resolve">{{ icon("check") }} Resolve</a>{% endif %}
+  </div>
+</div>
+
+<div class="split wide-side">
+  <div>
+    <section class="panel">
+      <div class="hd"><h2>Description</h2></div>
+      {% if t.variables %}
+      <div class="bd"><dl class="facts">{% for v in t.variables %}<dt>{{ v.label }}</dt><dd>{{ v.value }}</dd>{% endfor %}</dl></div>
+      {% endif %}
+      <div class="bd prose desc">{% if t.description %}{{ t.description | md }}{% else %}<span class="muted">No description.</span>{% endif %}</div>
+      {% set first = t.attachments | selectattr("comment_id", "none") | list %}
+      {% if first %}<div class="bd">{{ filelist(first, True) }}</div>{% endif %}
+    </section>
+
+    {% if t.state in ("resolved", "closed") and t.resolution_notes %}
+    <section class="panel">
+      <div class="hd"><h2>Resolution</h2><span class="muted">{{ RESOLUTION_CODES.get(t.resolution_code, "") }}</span></div>
+      <div class="bd prose">{{ t.resolution_notes | md }}</div>
+    </section>
+    {% endif %}
+
+    <section class="panel" id="reply">
+      <div class="hd"><h2>Activity</h2><span class="muted">Comments are emailed to the requester. Work notes stay internal.</span></div>
+      <ol class="timeline">
+        {% for kind, when, item in timeline %}
+          {% if kind == "comment" %}
+          <li id="c{{ item.id }}" class="{{ 'note' if item.internal }}">
+            <div class="who">{{ initials(item.author) }}<strong>{{ item.author.label if item.author else "System" }}</strong>
+              <span class="kindlbl">{{ "Work note" if item.internal else "Comment" }}</span>
+              <time datetime="{{ item.created_at.isoformat() }}Z">{{ item.created_at | local }}</time></div>
+            <div class="prose">{{ item.body | md }}</div>
+            {{ filelist(item.attachments, True) }}
+          </li>
+          {% else %}
+          <li class="event"><strong>{{ item.actor.label if item.actor else "System" }}</strong> · {{ item.text }} · {{ item.created_at | local }}</li>
+          {% endif %}
+        {% endfor %}
+      </ol>
+      <form class="composer" method="post" action="/tickets/{{ t.number }}/comment" enctype="multipart/form-data">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <div class="seg2" role="radiogroup" aria-label="Visibility">
+          <input type="radio" id="vis-public" name="visibility" value="public" checked><label for="vis-public">Comment to requester</label>
+          <input type="radio" id="vis-internal" name="visibility" value="internal"><label for="vis-internal">Work note (internal)</label>
+        </div>
+        <div class="field"><label class="sr-only" for="body">Message</label><textarea id="body" name="body" maxlength="50000" placeholder="Markdown supported"></textarea></div>
+        {{ uploader("cfiles") }}
+        <div class="formfoot">
+          <button class="btn primary" type="submit">Post</button>
+          {% if t.is_open %}<button class="btn" type="submit" name="then" value="hold" title="Post and set On hold, awaiting requester">Post and wait for requester</button>{% endif %}
+        </div>
+      </form>
+    </section>
+
+    {% if t.is_open %}
+    <section class="panel" id="resolve">
+      <div class="hd"><h2>Resolve</h2></div>
+      <form class="bd" method="post" action="/tickets/{{ t.number }}/update">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <div class="row">
+          <div class="field"><label for="resolution_code" class="req">Resolution code</label>
+            <select id="resolution_code" name="resolution_code" required>
+              <option value="">Select…</option>
+              {% for k, v in RESOLUTION_CODES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}
+            </select></div>
+        </div>
+        <div class="field"><label for="resolution_notes" class="req">Resolution notes</label>
+          <textarea id="resolution_notes" name="resolution_notes" required placeholder="What was done. The requester sees this."></textarea></div>
+        <button class="btn primary" type="submit" name="action" value="resolve">Resolve ticket</button>
+      </form>
+    </section>
+    {% endif %}
+  </div>
+
+  <aside>
+    <form class="panel sidebox" method="post" action="/tickets/{{ t.number }}/update">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="hd"><h2>Ticket</h2><button class="btn small primary" type="submit">Save</button></div>
+      <div class="bd">
+        <div class="field"><label for="f-title">Short description</label><input type="text" id="f-title" name="title" maxlength="200" value="{{ t.title }}"></div>
+        <div class="row">
+          <div class="field"><label for="f-state">State</label>
+            <select id="f-state" name="state">
+              {% for k, v in STATES.items() %}{% if k != "resolved" or t.state == "resolved" %}<option value="{{ k }}" {% if t.state == k %}selected{% endif %}>{{ v }}</option>{% endif %}{% endfor %}
+            </select></div>
+          <div class="field"><label for="f-kind">Type</label>
+            <select id="f-kind" name="kind">{% for k, v in KINDS.items() %}<option value="{{ k }}" {% if t.kind == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+        </div>
+        <div class="field reveal" data-reveal-for="state=on_hold"><label for="f-hold">On hold reason</label>
+          <select id="f-hold" name="hold_reason">{% for k, v in HOLD_REASONS.items() %}<option value="{{ k }}" {% if t.hold_reason == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+        {% if t.state == "resolved" %}
+          <input type="hidden" name="resolution_code" value="{{ t.resolution_code }}"><input type="hidden" name="resolution_notes" value="{{ t.resolution_notes }}">
+        {% endif %}
+        <div class="row">
+          <div class="field"><label for="f-impact">Impact</label>
+            <select id="f-impact" name="impact">{% for k, v in LEVELS.items() %}<option value="{{ k }}" {% if t.impact == k %}selected{% endif %}>{{ k }} - {{ v }}</option>{% endfor %}</select></div>
+          <div class="field"><label for="f-urgency">Urgency</label>
+            <select id="f-urgency" name="urgency">{% for k, v in LEVELS.items() %}<option value="{{ k }}" {% if t.urgency == k %}selected{% endif %}>{{ k }} - {{ v }}</option>{% endfor %}</select></div>
+        </div>
+        <div class="field"><label>Priority</label><div>{{ prio(t.priority) }} <span class="muted">(from impact and urgency)</span></div></div>
+        <div class="field"><label for="f-group">Assignment group</label>
+          <select id="f-group" name="group_id"><option value="">None</option>{% for g in groups %}<option value="{{ g.id }}" {% if t.group_id == g.id %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="f-assignee">Assigned to</label>
+          <select id="f-assignee" name="assignee_id"><option value="">Unassigned</option>{% for a in agents %}<option value="{{ a.id }}" {% if t.assignee_id == a.id %}selected{% endif %}>{{ a.label }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="f-cat">Category</label>
+          <select id="f-cat" name="category_id"><option value="">None</option>{% for c in categories %}<option value="{{ c.id }}" {% if t.category_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="f-proj">Project</label>
+          <select id="f-proj" name="project_id"><option value="">None</option>
+            {% if t.project and t.project not in projects %}<option value="{{ t.project.id }}" selected>{{ t.project.name }}</option>{% endif %}
+            {% for p in projects %}<option value="{{ p.id }}" {% if t.project_id == p.id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></div>
+        <div class="field mb0"><label for="f-watch">Watch list</label><input type="text" id="f-watch" name="watch_list" value="{{ t.watch_list }}" placeholder="email, email"><div class="help">These addresses also get comments.</div></div>
+      </div>
+    </form>
+
+    {% if slas %}
+    <section class="panel">
+      <div class="hd"><h2>SLAs</h2></div>
+      {% for v in slas %}
+      <div class="slabox">
+        <div class="top"><strong>{{ "Response" if v.sla.target == "response" else "Resolution" }}</strong>
+          <span class="{{ 'overdue' if v.status == 'breached' }}">{{ {"on_track": "On track", "at_risk": "At risk", "breached": "Breached", "paused": "Paused", "achieved": "Met"}[v.status] if not (v.status == "breached" and v.sla.stage == "achieved") else "Missed" }}</span></div>
+        <progress class="bar {{ v.status }}" max="100" value="{{ v.pct }}"></progress>
+        <div class="sub">{{ v.sla.name }}<br>
+          {% if v.sla.stage == "running" %}{% if v.left >= 0 %}{{ v.left | dur }} left · due {{ v.sla.due_at | local }}{% else %}{{ (-v.left) | dur }} over{% endif %}
+          {% elif v.sla.stage == "paused" %}Paused with {{ v.left | dur }} left
+          {% else %}Stopped {{ v.sla.stopped_at | local }} after {{ v.used | dur }}{% endif %}</div>
+      </div>
+      {% endfor %}
+    </section>
+    {% endif %}
+
+    <section class="panel">
+      <div class="hd"><h2>Requester</h2></div>
+      <div class="bd">
+        <p class="mb-s"><strong>{{ t.requester.label }}</strong>{% if t.requester.email %}<br><a href="mailto:{{ t.requester.email }}">{{ t.requester.email }}</a>{% endif %}
+          {% if not t.requester.sub %}<br><span class="muted">No account (public form)</span>{% endif %}</p>
+        <div class="field mb0"><label for="rlink">Requester's private link</label>
+          <div class="actions"><input type="text" id="rlink" value="{{ requester_link }}" readonly><button class="btn small" type="button" data-copy="rlink">Copy</button></div></div>
+        <form method="post" action="/tickets/{{ t.number }}/link" class="mt-s">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn link" type="submit" data-confirm="Replace the link? The old one stops working and the requester is emailed the new one.">Replace link and email it</button>
+        </form>
+      </div>
+      {% if others %}
+      <ul class="linklist">
+        {% for o in others %}<li><a href="/tickets/{{ o.number }}">{{ o.number }}</a> {{ o.title }} <div class="meta">{{ STATES[o.state] }} · {{ o.created_at | local("%b %-d, %Y") }}</div></li>{% endfor %}
+      </ul>
+      {% endif %}
+    </section>
+
+    <section class="panel">
+      <div class="hd"><h2>Tasks <span class="count">{{ t.tasks | length }}</span></h2><a href="/tasks/new?ticket={{ t.number }}">{{ icon("plus") }} Add</a></div>
+      {% if t.tasks %}
+      <ul class="linklist">{% for k in t.tasks %}<li><a href="/tasks/{{ k.number }}">{{ k.title }}</a> <div class="meta">{{ k.number }} · {{ TASK_STATES[k.state] }}{% if k.assignee %} · {{ k.assignee.label }}{% endif %}</div></li>{% endfor %}</ul>
+      {% else %}<div class="empty">No tasks.</div>{% endif %}
+    </section>
+
+    {% if suggestions %}
+    <section class="panel">
+      <div class="hd"><h2>Possibly related articles</h2></div>
+      <ul class="linklist">{% for a in suggestions %}<li><a href="/kb/{{ a.number }}" target="_blank" rel="noopener">{{ a.title }}</a><div class="meta">{{ a.number }} · link: {{ settings.base_url }}/kb/{{ a.number }}</div></li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

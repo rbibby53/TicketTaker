@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "_macros.html" import guard_fields with context %}
+{% block title %}Find my tickets{% endblock %}
+{% block wrapclass %}narrow{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Find my tickets</h1><div class="sub">We'll email links to the tickets opened with your address.</div></div></div>
+{% if sent %}
+<div class="panel"><div class="bd">
+  <p><strong>Check your inbox.</strong> If there are tickets for that address, an email with links to them is on its way. It can take a minute or two.</p>
+  <a class="btn" href="/">Back to home</a>
+</div></div>
+{% else %}
+{% if error %}<div class="notice error" role="alert"><p>{{ error }}</p></div>{% endif %}
+<form class="panel" method="post" action="/find" data-challenge="{{ challenge | tojson | forceescape }}">
+  <div class="bd">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {{ guard_fields(ft) }}
+    <div class="field">
+      <label for="email" class="req">Email address</label>
+      <input type="email" id="email" name="email" autocomplete="email" required>
+    </div>
+    <div class="formfoot">
+      <button class="btn primary" type="submit">Email my links</button>
+      <span class="status" data-pow-status></span>
+    </div>
+    <p class="muted mt">Have an account? <a href="/login?next=/my">Sign in</a> to see all your tickets.</p>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,10 @@
+<div class="tabs">
+  <a href="/admin" class="{{ 'on' if path == '/admin' }}">Overview</a>
+  <a href="/admin/settings" class="{{ 'on' if path == '/admin/settings' }}">Portal and hours</a>
+  <a href="/admin/groups" class="{{ 'on' if path == '/admin/groups' }}">Groups and categories</a>
+  <a href="/admin/catalog" class="{{ 'on' if path.startswith('/admin/catalog') }}">Catalog</a>
+  <a href="/admin/slas" class="{{ 'on' if path == '/admin/slas' }}">SLAs</a>
+  <a href="/admin/people" class="{{ 'on' if path == '/admin/people' }}">People</a>
+  <a href="/admin/outbox" class="{{ 'on' if path == '/admin/outbox' }}">Outbox</a>
+  <a href="/admin/backups" class="{{ 'on' if path == '/admin/backups' }}">Backups</a>
+</div>

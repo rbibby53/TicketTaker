@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Groups and categories{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>Administration</h1></div></div>
+{% include "admin/_nav.html" %}
+
+<section class="panel">
+  <div class="hd"><h2>Assignment groups</h2><span class="muted">Queues of work. Members get emails for unassigned tickets in their group.</span></div>
+  <div class="bd flush tablewrap">
+    <table class="list">
+      <thead><tr><th>Name</th><th>Description</th><th>Members</th><th>Extra email</th><th>Active</th><th></th></tr></thead>
+      <tbody>
+      {% for g in groups + [None] %}
+      <tr>
+        <td colspan="6">
+          <form method="post" action="/admin/groups" class="row three">
+            <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ g.id if g else '' }}">
+            <div class="field mb0"><label for="gn{{ loop.index }}">{{ "Name" if g else "New group" }}</label><input type="text" id="gn{{ loop.index }}" name="name" value="{{ g.name if g else '' }}" {% if g %}required{% endif %} maxlength="120"></div>
+            <div class="field mb0"><label for="gd{{ loop.index }}">Description</label><input type="text" id="gd{{ loop.index }}" name="description" value="{{ g.description if g else '' }}"></div>
+            <div class="field mb0"><label for="ge{{ loop.index }}">Extra email <span class="optional">optional</span></label><input type="email" id="ge{{ loop.index }}" name="email" value="{{ g.email if g else '' }}"></div>
+            <fieldset class="mb0"><legend>Members</legend><div class="choices inline">
+              {% for a in agents %}<label class="check"><input type="checkbox" name="members" value="{{ a.id }}" {% if g and a in g.members %}checked{% endif %}> {{ a.label }}</label>{% else %}<span class="muted">No agents yet: they appear after their first sign-in.</span>{% endfor %}
+            </div></fieldset>
+            <div class="actions">{% if g %}<label class="check mb0"><input type="checkbox" name="active" {% if g.active %}checked{% endif %}> Active</label>{% endif %}<button class="btn small {{ '' if g else 'primary' }}" type="submit">{{ "Save" if g else "Add group" }}</button></div>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel" id="categories">
+  <div class="hd"><h2>Incident categories</h2><span class="muted">Shown on the "Report an issue" form; each routes to a group.</span></div>
+  <div class="bd flush tablewrap">
+    <table class="list">
+      <thead><tr><th>Name</th><th>Routes to</th><th>Order</th><th>Active</th><th></th></tr></thead>
+      <tbody>
+      {% for c in categories + [None] %}
+      <tr>
+        <td colspan="5">
+          <form method="post" action="/admin/categories" class="actions">
+            <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ c.id if c else '' }}">
+            <label class="sr-only" for="cn{{ loop.index }}">Name</label><input class="w-auto" type="text" id="cn{{ loop.index }}" name="name" value="{{ c.name if c else '' }}" placeholder="New category" {% if c %}required{% endif %}>
+            <label class="sr-only" for="cg{{ loop.index }}">Group</label><select class="w-auto" id="cg{{ loop.index }}" name="group_id"><option value="">Default group</option>{% for g in groups %}<option value="{{ g.id }}" {% if c and c.group_id == g.id %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select>
+            <label class="sr-only" for="cs{{ loop.index }}">Order</label><input class="w-auto" type="number" id="cs{{ loop.index }}" name="sort" value="{{ c.sort if c else 0 }}" min="0" max="999">
+            {% if c %}<label class="check mb0"><input type="checkbox" name="active" {% if c.active %}checked{% endif %}> Active</label>{% endif %}
+            <button class="btn small {{ '' if c else 'primary' }}" type="submit">{{ "Save" if c else "Add category" }}</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
