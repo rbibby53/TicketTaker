@@ -80,6 +80,7 @@
               <div class="field"><label for="op-find">Text now on the site</label><textarea id="op-find" name="find" class="short">{{ d.find or '' }}</textarea></div>
               <div class="field"><label for="op-replace">Change it to</label><textarea id="op-replace" name="replace" class="short">{{ d.replace or '' }}</textarea></div>
             </div>
+            <label class="check"><input type="checkbox" name="all" {% if d.all %}checked{% endif %}> Change every place it appears in that file</label>
             {% if d.note %}<p class="why">{{ d.note }} <span class="meta">(AI draft)</span></p>{% endif %}
             {% if d.matches and not d.diff %}
               <p class="muted mb-s">Found in {{ d.matches | length }} file(s). Pick one, or make the text more specific:</p>
@@ -91,6 +92,7 @@
             </div>
             {% if d.diff %}
               <pre class="diff mt">{% for l in d.diff.splitlines() %}<span class="{{ 'add' if l.startswith('+') and not l.startswith('+++') else 'del' if l.startswith('-') and not l.startswith('---') else 'hdr' if l.startswith('@@') else '' }}">{{ l }}</span>{% endfor %}</pre>
+              {% if (d.count or 1) > 1 %}<p class="why mb-s">This changes all {{ d.count }} places in <code>{{ d.file }}</code>. Check the diff above.</p>{% endif %}
               <input type="hidden" name="sha" value="{{ d.sha }}">
               <div class="actions">
                 <button class="btn small primary" type="submit" name="step" value="apply" data-confirm="Apply this change to {{ d.site }} now? It is saved first and can be undone.">Apply to {{ d.site }}</button>

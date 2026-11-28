@@ -401,7 +401,8 @@ async def ticket_site(number: str, request: Request, user: Person = Depends(requ
     form = await read_form(request)
     step = form.get("step")
     label = str(form.get("site") or "")
-    draft = {"site": label, "file": text(form, "file", 400), "find": str(form.get("find") or "")[:2000],
+    draft = {"all": form.get("all") == "on", "site": label, "file": text(form, "file", 400),
+             "find": str(form.get("find") or "")[:2000],
              "replace": str(form.get("replace") or "")[:4000]}
 
     if step == "undo":
@@ -430,15 +431,16 @@ async def ticket_site(number: str, request: Request, user: Person = Depends(requ
         draft["matches"] = matches
         if not res.get("ok"):
             flash(request, res.get("error", "Search failed."), "error")
-        elif len(matches) == 1 and matches[0]["count"] == 1:
+        elif len(matches) == 1:  # one file: use it; several places in it → "every place in this file"
             draft["file"] = matches[0]["file"]
+            draft["all"] = draft["all"] or matches[0]["count"] > 1
         elif not matches:
             flash(request, f"“{draft['find']}” wasn't found on {label}. Adjust the text to find.", "error")
     if draft["file"] and draft["find"] and step in ("draft", "find", "preview"):
         res = ops.call(s["target"], "site-preview", s["name"],
-                       ops.b64({k: draft[k] for k in ("file", "find", "replace")}))
+                       ops.b64({k: draft[k] for k in ("file", "find", "replace", "all")}))
         if res.get("ok"):
-            draft.update(diff=res["diff"], sha=res["sha"])
+            draft.update(diff=res["diff"], sha=res["sha"], count=res.get("count", 1))
         else:
             flash(request, res.get("error", "Preview failed."), "error")
     if step == "apply":
@@ -447,7 +449,7 @@ async def ticket_site(number: str, request: Request, user: Person = Depends(requ
             raise HTTPException(400, "Preview the change first.")
         ops.start(db, t, s["target"], "site-apply", user,
                   {"site": s["name"], "label": label, "file": draft["file"], "find": draft["find"],
-                   "replace": draft["replace"], "sha": sha})
+                   "replace": draft["replace"], "sha": sha, "all": draft["all"]})
         _save_draft(db, t, s["target"], user, {**draft, "done": True})
         flash(request, "Applying the change. The result and an Undo button appear below.")
         return RedirectResponse(f"/tickets/{t.number}#ops", status_code=303)

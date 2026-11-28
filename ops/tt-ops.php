@@ -13,8 +13,8 @@
 //   plex-update [TICKET]                     run plex-beta-update.sh (its own idle check, snapshot and rollback)
 //   site-list                                sites from sites.conf (name|domains|folder under the web root|description)
 //   site-find SITE B64TEXT                   files in the site containing the text
-//   site-preview SITE B64{file,find,replace} unified diff of a single exact replacement (nothing written)
-//   site-apply SITE B64{file,find,replace,sha,ref}   do it: journal copy, atomic write, lint, site-git commit
+//   site-preview SITE B64{file,find,replace[,all]}  unified diff of the replacement (nothing written); all = every occurrence in that one file
+//   site-apply SITE B64{file,find,replace,sha,ref[,all]}   do it: journal copy, atomic write, lint, site-git commit
 //   site-revert JOURNAL_ID                   undo an apply if the file hasn't changed since
 // Logs to syslog (tag tt-ops). Same file on every server; only sites.conf differs. Source: rbibby53/TicketTaker ops/.
 declare(strict_types=1);
@@ -304,7 +304,10 @@ function plan(array $s, array $p): array
     if ($find === $replace) fail('Nothing would change.');
     $old = (string)file_get_contents($path);
     $n = substr_count($old, $find);
-    if ($n !== 1) fail($n === 0 ? 'That text is not in the file (it may have changed).' : "That text appears $n times; make it more specific.");
+    $all = !empty($p['all']);  // "every place in this file" (still one file, still shown as a diff first)
+    if ($n === 0) fail('That text is not in the file (it may have changed).');
+    if ($n > 1 && !$all) fail("That text appears $n times in this file; choose \"every place in this file\" or make it more specific.");
+    if ($n > 50) fail("That text appears $n times; too many for a small edit.");
     $new = str_replace($find, $replace, $old);
     $tmp = tempnam(sys_get_temp_dir(), 'tt');
     file_put_contents($tmp, $new);
@@ -318,7 +321,8 @@ function site_preview(string $name, string $b64): never
 {
     $s = site($name);
     [$path, $rel, $old, , $diff] = plan($s, b64json($b64));
-    out(['ok' => true, 'site' => $name, 'file' => $rel, 'sha' => hash('sha256', $old), 'diff' => mb_substr($diff, 0, 20000)]);
+    out(['ok' => true, 'site' => $name, 'file' => $rel, 'sha' => hash('sha256', $old), 'count' => substr_count($old, (string)(b64json($b64)['find'] ?? '')),
+         'diff' => mb_substr($diff, 0, 20000)]);
 }
 
 function lint(string $path, string $content): ?string

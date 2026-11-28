@@ -485,3 +485,4 @@ pre.diff span { display: block; padding: 0 12px; white-space: pre; }
 pre.diff .add { background: var(--ok-soft); color: var(--ok); }
 pre.diff .del { background: var(--bad-soft); color: var(--bad); }
 pre.diff .hdr { color: var(--muted); }
+.opsgroup > .bd { padding: 4px 16px 16px; }
