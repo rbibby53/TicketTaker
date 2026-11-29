@@ -317,3 +317,11 @@ def test_email_says_nothing_new_when_everything_is_accepted():
     assert [t for t, _ in sections] == ["Still there, accepted"]
     s.update(problems=[], items=[], accepted=[])
     assert weekly.email_parts(s)[0] == "Weekly check: all clear"
+
+
+def test_emails_have_dark_mode_styles(client, dbs):
+    from app import mail
+
+    m = mail.queue(dbs, "ryan@example.com", "Hi", heading="Hello", lines=["Body"], sections=[("S", ["x"])])
+    assert "prefers-color-scheme: dark" in m.html and 'class="tt-text"' in m.html
+    assert "#ffffff;border-radius" not in m.html  # Apple Mail swaps pure white for black (Ryan, 2026-11-29)
