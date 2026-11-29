@@ -185,23 +185,64 @@ def run_checks(db: Session, me: Person, act: str, server: str, p: dict, intro: s
 def explain_results(db: Session, me: Person, act: str, results: dict) -> str:
     from . import assistant
 
-    compact = {}
-    for k, r in results.items():
-        if not isinstance(r, dict):
-            continue
-        c = {key: r.get(key) for key in ("ok", "error", "findings", "status", "busy", "installed", "newest_beta",
-                                          "update_available", "container", "log_issues", "problems", "array",
-                                          "space", "disks", "sabnzbd", "qbittorrent", "sonarr", "radarr", "lidarr",
-                                          "top_4xx", "recent_5xx", "error_log") if r.get(key) not in (None, [], {})}
-        compact[k] = c
-    blob = json.dumps(compact)[:6000]
+    # A small model mixes things up when handed raw disk lists from two servers, so it gets a short, per-server
+    # digest of the facts that matter (the full data stays in "Details" on the page).
+    blob = "\n\n".join(f"<server name=\"{k}\">\n{digest(act, r)}\n</server>" for k, r in results.items()
+                       if isinstance(r, dict))[:5000]
     out = triage.ask_json(
-        f"You are {assistant.name(db)}. Explain these check results to the admin in 2-5 short sentences: what's fine, "
-        "what needs attention, with the concrete numbers or names. Many log warnings are routine noise; say so when "
-        "that's the case. Don't repeat raw JSON. Reply with JSON: text.",
-        f"Check: {LABEL.get(act, act)}\n<results>\n{blob}\n</results>",
+        f"You are {assistant.name(db)}. Explain these check results to the admin in 2-5 short sentences: what's fine "
+        "and what needs attention, with the concrete numbers or names. Use only facts stated below and keep each "
+        "server's facts with that server; never move a number from one server to another. Spun-down disks are "
+        "normal. Many log warnings are routine noise; say so when that's the case. Reply with JSON: text.",
+        f"Check: {LABEL.get(act, act)}\n{blob}",
         {"type": "object", "properties": {"text": {"type": "string", "maxLength": 900}}, "required": ["text"]})
     return " ".join(str(out.get("text") or "").split())[:900]
+
+
+def digest(act: str, r: dict) -> str:
+    """Plain-text facts for one server's result."""
+    if not r.get("ok", True):
+        return f"Check failed: {r.get('error')}"
+    lines = [f"- {f}" for f in r.get("findings", [])]
+    if act == "server-health":
+        for m, s in (r.get("space") or {}).items():
+            lines.append(f"- {m}: {s.get('used_pct')}% used, {s.get('free_gb')} GB free of {s.get('size_gb')} GB")
+        for d in r.get("disks", []):
+            if d.get("status") != "DISK_OK" or (d.get("temp_c") or 0) >= 50 or d.get("errors"):
+                lines.append(f"- disk {d.get('name')}: {d.get('status')}, {d.get('temp_c')} °C, {d.get('errors')} errors")
+        if r.get("memory_gb"):
+            lines.append(f"- memory: {r['memory_gb'].get('available')} GB free of {r['memory_gb'].get('total')} GB; "
+                         f"load {', '.join(str(x) for x in r.get('load', []))}; up {r.get('uptime_days')} days")
+    elif act == "downloads":
+        sab = r.get("sabnzbd") or {}
+        if sab:
+            lines.append(f"- SABnzbd: {sab.get('status')}, {sab.get('items')} in queue"
+                         + (f"; recent failures: {'; '.join(sab.get('recent_failures', [])[:3])}" if sab.get("recent_failures") else ""))
+        q = r.get("qbittorrent") or {}
+        if q:
+            lines.append(f"- qBittorrent: {q.get('active')} active, {q.get('stalled')} stalled, {q.get('errored')} errored, "
+                         f"{q.get('download_speed_kb')} KB/s, {q.get('connection')}")
+        for app in ("sonarr", "radarr", "lidarr"):
+            a = r.get(app) or {}
+            if a:
+                lines.append(f"- {app}: {a.get('queue')} in queue, {a.get('needs_attention')} need attention"
+                             + (f": {'; '.join(a.get('stuck', [])[:4])}" if a.get("stuck") else ""))
+    elif act == "container-status":
+        c = r.get("container")
+        if c:
+            lines.append(f"- {c.get('name')}: {c.get('state')} {c.get('health') or ''}, {c.get('restarts')} restarts, "
+                         f"{r.get('log_issue_count')} warning/error log lines in the {r.get('window')}")
+            lines += [f"  log: {l[:200]}" for l in r.get("log_issues", [])[-4:]]
+        elif r.get("containers") is not None:
+            lines.append(f"- {len(r['containers'])} containers; problems: {', '.join(r.get('problems', [])) or 'none'}")
+    elif act == "plex-health":
+        lines.append(f"- version {r.get('installed')}, newest beta {r.get('newest_beta')}, "
+                     f"{(r.get('busy') or {}).get('sessions')} playing")
+    elif act == "site-errors":
+        lines.append(f"- status counts {r.get('status')}; blocked scanner probes {r.get('blocked_probes')}")
+        lines += [f"- client error: {x}" for x in r.get("top_4xx", [])[:5]]
+        lines += [f"- server error: {x}" for x in r.get("recent_5xx", [])[-3:]]
+    return "\n".join(lines) or "- (no details)"
 
 
 def propose(db: Session, me: Person, act: str, server: str, p: dict, intro: str = "") -> None:
@@ -248,7 +289,8 @@ def propose(db: Session, me: Person, act: str, server: str, p: dict, intro: str 
         data.update(server=s["target"], site=s["name"], label=label, sha=prev["sha"], diff=prev["diff"], **body)
         text = (f"Change {m0['count']} place(s) in `{m0['file']}` on {label}? Here's the diff; it's saved first and can "
                 "be undone.")
-    say(db, me, (intro + "\n\n" if intro else "") + text, kind="proposal", data=data, status="pending")
+    # no "intro" here: the planner's sentence ("Restarting sonarr…") reads as if it already happened
+    say(db, me, text, kind="proposal", data=data, status="pending")
 
 
 def confirm(db: Session, me: Person, msg: RockyMessage) -> None:
