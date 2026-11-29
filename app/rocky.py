@@ -25,6 +25,7 @@ LABEL = {"plex-health": "Plex check", "server-health": "Server health", "downloa
          "ticket-search": "Tickets", "plex-restart": "Restart Plex", "plex-update": "Update Plex",
          "container-restart": "Restart a container", "site-edit": "Site text change"}
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+ANSI = re.compile(r"\x1b?\[[0-9;]*m")  # terminal colours in container logs
 
 
 def say(db: Session, me: Person, text: str, kind: str = "text", data: dict | None = None,
@@ -203,7 +204,10 @@ def digest(act: str, r: dict) -> str:
     """Plain-text facts for one server's result."""
     if not r.get("ok", True):
         return f"Check failed: {r.get('error')}"
-    lines = [f"- {f}" for f in r.get("findings", [])]
+    findings = r.get("findings", [])
+    if act == "downloads":  # the per-app lines below already carry the counts; keep only what they don't say
+        findings = [f for f in findings if any(k in f for k in ("did not answer", "paused", "connection", "look normal"))]
+    lines = [f"- {f}" for f in findings]
     if act == "server-health":
         for m, s in (r.get("space") or {}).items():
             lines.append(f"- {m}: {s.get('used_pct')}% used, {s.get('free_gb')} GB free of {s.get('size_gb')} GB")
@@ -232,7 +236,7 @@ def digest(act: str, r: dict) -> str:
         if c:
             lines.append(f"- {c.get('name')}: {c.get('state')} {c.get('health') or ''}, {c.get('restarts')} restarts, "
                          f"{r.get('log_issue_count')} warning/error log lines in the {r.get('window')}")
-            lines += [f"  log: {l[:200]}" for l in r.get("log_issues", [])[-4:]]
+            lines += [f"  log: {ANSI.sub('', l)[:200]}" for l in r.get("log_issues", [])[-4:]]
         elif r.get("containers") is not None:
             lines.append(f"- {len(r['containers'])} containers; problems: {', '.join(r.get('problems', [])) or 'none'}")
     elif act == "plex-health":

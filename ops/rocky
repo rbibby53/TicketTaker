@@ -1,0 +1,11 @@
+#!/bin/bash
+# rocky: ask TicketTaker's assistant from the GLaDOS shell (added 2026-11-28 at Ryan's request, so Claude sessions
+# hand simple checks to Rocky instead of reading raw command output). From Wheatley: ssh root@10.10.5.10 <this path> …
+#   rocky check downloads|health|plex|containers [--server GLaDOS|Wheatley|both]   deterministic, no model
+#   rocky check container NAME | rocky check site DOMAIN
+#   rocky ask "question"            uses the local model (waits for Plex); prose is a summary, facts follow
+#   rocky ask "restart sonarr on glados" --yes   allowlisted change, written to the change log as "Claude for Ryan"
+#   add --json for raw results. Exit: 0 ok, 1 error, 2 usage, 3 change proposed (needs --yes).
+# Runs `python -m app.cli` (rbibby53/TicketTaker app/cli.py) inside the tickettaker container.
+docker exec -i tickettaker python -W ignore -m app.cli "$@" 2> >(grep -v -E "AuthlibDeprecationWarning|from \._compat import httpx2" >&2)
+exit $?

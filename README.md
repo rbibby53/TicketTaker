@@ -59,6 +59,12 @@ with or without an account; agents work tickets against SLAs and track projects 
   entry to the server change log through the helper's `changelog` verb, built from fixed fields only, so ticket
   or model text can never reach that file.
 
+**Command line**
+- `python -m app.cli check downloads|server-health|plex|containers|container NAME|site DOMAIN` prints the
+  helper's findings per server without the model (deterministic); `ask "…"` goes through Rocky (`--yes` confirms an
+  allowlisted change). `ops/rocky` is a host wrapper for `docker exec`. Used by Claude sessions on the servers so simple
+  checks don't mean reading raw command output.
+
 **Troubleshooting actions (optional)**
 - With `OPS_TARGETS` set, agents get a Troubleshooting panel on each ticket: check, restart or update Plex on
   each server, and make small text changes to hosted sites (the model drafts the exact replacement, you see a
