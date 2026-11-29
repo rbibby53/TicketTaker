@@ -17,6 +17,11 @@
 //   site-apply SITE B64{file,find,replace,sha,ref[,all]}   do it: journal copy, atomic write, lint, site-git commit
 //   site-revert JOURNAL_ID                   undo an apply if the file hasn't changed since
 //   site-errors SITE                         read-only: last 24 h of NPMplus access/error log for the site (no client IPs)
+//   container-status [NAME]                  read-only: all containers, or one with its recent log problems (no IPs)
+//   container-restart NAME [TICKET]          restart a container listed in restartable.conf (busy checks for SAB/qBittorrent)
+//   server-health                            read-only: array, disks, temps, space, load, memory
+//   downloads                                read-only: SABnzbd, qBittorrent, Sonarr/Radarr/Lidarr queues: stuck/failed items
+//   changelog B64{fields}                    GLaDOS only: add an entry to claude-tools/context/docs/README.md from FIXED fields
 // Logs to syslog (tag tt-ops). Same file on every server; only sites.conf differs. Source: rbibby53/TicketTaker ops/.
 declare(strict_types=1);
 
@@ -99,6 +104,16 @@ function plex_token(): string
 
 function http(string $url, array $headers = [], int $timeout = 10): array
 {
+    // curl when available: PHP's stream client waits ~8 s for qBittorrent to close a kept-alive connection
+    if (function_exists('curl_init')) {
+        $c = curl_init($url);
+        curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => $timeout, CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_HTTPHEADER => array_merge(['User-Agent: Mozilla/5.0 (TicketTaker ops)'], $headers),
+            CURLOPT_FOLLOWLOCATION => false]);
+        $body = curl_exec($c);
+        $code = (int)curl_getinfo($c, CURLINFO_RESPONSE_CODE);
+        return [$code, $body === false ? '' : (string)$body];
+    }
     $ctx = stream_context_create(['http' => ['timeout' => $timeout, 'ignore_errors' => true,
         'header' => implode("\r\n", array_merge(['User-Agent: Mozilla/5.0 (TicketTaker ops)'], $headers))],
         'ssl' => ['verify_peer' => true]]);
@@ -457,6 +472,270 @@ function site_errors(string $name): never
          'error_log' => array_slice($errs, -8), 'findings' => $findings]);
 }
 
+// ------------------------------------------------------------------ containers, server, downloads
+
+const CONTAINER_RE = '/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/';
+
+function no_ips(string $s): string
+{
+    // IPv4, and IPv6 (5+ groups or a :: abbreviation, so clock times like 05:00:00 survive)
+    return preg_replace(['/\b\d{1,3}(\.\d{1,3}){3}\b/', '/\b(?:[0-9a-f]{1,4}:){5,7}[0-9a-f]{1,4}\b/i', '/(?<![\w:])[0-9a-f]{0,4}(?::[0-9a-f]{0,4})*::[0-9a-f:]*[0-9a-f](?![\w:])/i'], '…', $s);
+}
+
+function restartable(): array
+{
+    // restartable.conf: name|busy check (none, sabnzbd, qbittorrent). Anything not listed can't be restarted.
+    $out = [];
+    foreach (@file(BASE . '/restartable.conf', FILE_IGNORE_NEW_LINES) ?: [] as $l) {
+        $l = trim($l);
+        if ($l === '' || $l[0] === '#') continue;
+        [$n, $chk] = array_map('trim', array_pad(explode('|', $l), 2, 'none'));
+        if (preg_match(CONTAINER_RE, $n)) $out[$n] = in_array($chk, ['none', 'sabnzbd', 'qbittorrent'], true) ? $chk : 'none';
+    }
+    return $out;
+}
+
+function containers(): array
+{
+    $fmt = '{{.Name}}|{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}|{{.RestartCount}}|{{.State.StartedAt}}|{{.Config.Image}}';
+    $ids = trim(sh('docker ps -aq'));
+    if ($ids === '') return [];
+    $list = [];
+    foreach (explode("\n", sh('docker inspect -f ' . escapeshellarg($fmt) . ' ' . implode(' ', array_map('escapeshellarg', explode("\n", $ids))))) as $l) {
+        [$n, $st, $h, $rc, $started, $img] = array_pad(explode('|', $l), 6, '');
+        $n = ltrim($n, '/');
+        if ($n !== '') $list[$n] = ['name' => $n, 'state' => $st, 'health' => $h, 'restarts' => (int)$rc,
+                                     'started' => substr($started, 0, 19), 'image' => $img];
+    }
+    ksort($list, SORT_FLAG_CASE | SORT_STRING);
+    return $list;
+}
+
+function container_status(?string $name): never
+{
+    $all = containers();
+    $rs = restartable();
+    if ($name === null) {
+        $bad = array_values(array_filter($all, fn($c) => $c['state'] !== 'running' || ($c['health'] && $c['health'] !== 'healthy')));
+        out(['ok' => true, 'containers' => array_values(array_map(fn($c) => $c + ['restartable' => isset($rs[$c['name']])], $all)),
+             'problems' => array_map(fn($c) => "{$c['name']}: {$c['state']}" . ($c['health'] ? " ({$c['health']})" : ''), $bad)]);
+    }
+    if (!preg_match(CONTAINER_RE, $name) || !isset($all[$name])) fail("No container called '$name' here.");
+    $c = $all[$name];
+    $raw = sh('docker logs --since 6h --tail 600 ' . escapeshellarg($name));
+    $lines = array_values(array_filter(explode("\n", $raw), 'strlen'));
+    $issues = array_values(array_filter($lines, fn($l) => preg_match('/\b(error|exception|fatal|fail(ed|ure)?|critical|warn(ing)?)\b/i', $l)));
+    out(['ok' => true, 'container' => $c + ['restartable' => isset($rs[$name])], 'log_issue_count' => count($issues),
+         'log_issues' => array_map(fn($l) => mb_substr(no_ips($l), 0, 300), array_slice($issues, -8)),
+         'log_tail' => array_map(fn($l) => mb_substr(no_ips($l), 0, 300), array_slice($lines, -5)), 'window' => 'last 6 h']);
+}
+
+function sab_api(string $mode, array $extra = []): ?array
+{
+    // only the [misc] section: the [servers] subsections also have "port" keys (NNTP 563)
+    $ini = [];
+    $in = false;
+    foreach (@file('/mnt/cache/appdata/sabnzbd/sabnzbd.ini', FILE_IGNORE_NEW_LINES) ?: [] as $l) {
+        if (preg_match('/^\[+([^\]]+)\]+/', trim($l), $m)) { $in = $m[1] === 'misc'; continue; }
+        if ($in && preg_match('/^\s*(\w+)\s*=\s*(.*)$/', $l, $m)) $ini[$m[1]] = trim($m[2]);
+    }
+    if (empty($ini['api_key'])) return null;
+    $port = (int)($ini['port'] ?? 8080);
+    [$c, $b] = http("http://127.0.0.1:$port/api?" . http_build_query(['mode' => $mode, 'output' => 'json', 'apikey' => trim($ini['api_key'])] + $extra), [], 10);
+    return $c === 200 ? json_decode($b, true) : null;
+}
+
+function qbit_api(string $path): ?array
+{
+    [$c, $b] = http("http://127.0.0.1:8086$path", [], 10);
+    return $c === 200 ? json_decode($b, true) : null;
+}
+
+function arr_api(string $app, string $path): ?array
+{
+    $x = @file_get_contents("/mnt/cache/appdata/$app/config.xml");
+    if (!$x || !preg_match('#<ApiKey>([^<]+)</ApiKey>#', $x, $k) || !preg_match('#<Port>(\d+)</Port>#', $x, $p)) return null;
+    $base = preg_match('#<UrlBase>([^<]*)</UrlBase>#', $x, $u) ? rtrim($u[1], '/') : '';
+    [$c, $b] = http("http://127.0.0.1:{$p[1]}$base$path", ['X-Api-Key: ' . $k[1]], 15);
+    return $c === 200 ? json_decode($b, true) : null;
+}
+
+function sab_busy(): bool
+{
+    $q = sab_api('queue');
+    return $q !== null && !($q['queue']['paused'] ?? false) && (int)($q['queue']['noofslots'] ?? 0) > 0
+        && (float)($q['queue']['kbpersec'] ?? 0) > 0;
+}
+
+function qbit_busy(): bool
+{
+    $t = qbit_api('/api/v2/transfer/info');
+    return $t !== null && (int)($t['dl_info_speed'] ?? 0) > 50_000;
+}
+
+function downloads(): never
+{
+    $out = ['ok' => true, 'findings' => []];
+    if (is_file('/mnt/cache/appdata/sabnzbd/sabnzbd.ini')) {
+        $q = sab_api('queue');
+        $h = sab_api('history', ['limit' => 5, 'failed_only' => 1]);
+        if ($q) {
+            $slots = array_map(fn($s) => mb_substr($s['filename'], 0, 90) . " ({$s['percentage']}%, {$s['timeleft']} left)", array_slice($q['queue']['slots'] ?? [], 0, 5));
+            $out['sabnzbd'] = ['status' => $q['queue']['status'] ?? '', 'speed' => $q['queue']['speed'] ?? '', 'items' => (int)($q['queue']['noofslots'] ?? 0),
+                               'paused' => (bool)($q['queue']['paused'] ?? false), 'top' => $slots,
+                               'recent_failures' => array_map(fn($s) => mb_substr($s['name'], 0, 90) . ': ' . mb_substr((string)$s['fail_message'], 0, 140), $h['history']['slots'] ?? [])];
+            if ($out['sabnzbd']['paused']) $out['findings'][] = 'SABnzbd is paused.';
+            if ($out['sabnzbd']['recent_failures']) $out['findings'][] = count($out['sabnzbd']['recent_failures']) . ' recent failed SABnzbd download(s).';
+        } else $out['findings'][] = 'SABnzbd did not answer.';
+    }
+    if (trim(sh('docker ps -q -f name=^binhex-qbittorrentvpn$')) !== '') {
+        $tr = qbit_api('/api/v2/transfer/info');
+        $tor = qbit_api('/api/v2/torrents/info?filter=active') ?? [];
+        $stalled = qbit_api('/api/v2/torrents/info?filter=stalled_downloading') ?? [];
+        $err = qbit_api('/api/v2/torrents/info?filter=errored') ?? [];
+        if ($tr !== null) {
+            $out['qbittorrent'] = ['download_speed_kb' => intdiv((int)($tr['dl_info_speed'] ?? 0), 1024), 'connection' => $tr['connection_status'] ?? '',
+                                   'active' => count($tor), 'stalled' => count($stalled), 'errored' => count($err),
+                                   'stalled_top' => array_map(fn($t) => mb_substr($t['name'], 0, 90) . ' (' . round(($t['progress'] ?? 0) * 100) . '%)', array_slice($stalled, 0, 5))];
+            if (($tr['connection_status'] ?? '') !== 'connected') $out['findings'][] = 'qBittorrent connection status: ' . ($tr['connection_status'] ?? 'unknown') . ' (VPN?).';
+            if ($err) $out['findings'][] = count($err) . ' errored torrent(s).';
+            if (count($stalled) > 5) $out['findings'][] = count($stalled) . ' stalled torrents.';
+        } else $out['findings'][] = 'qBittorrent did not answer.';
+    }
+    foreach (['sonarr' => '/api/v3/queue?pageSize=100', 'radarr' => '/api/v3/queue?pageSize=100', 'lidarr' => '/api/v1/queue?pageSize=100'] as $app => $path) {
+        if (!is_file("/mnt/cache/appdata/$app/config.xml")) continue;
+        $q = arr_api($app, $path);
+        if ($q === null) { $out['findings'][] = "$app did not answer."; continue; }
+        $stuck = [];
+        foreach ($q['records'] ?? [] as $r) {
+            if (($r['trackedDownloadStatus'] ?? 'ok') === 'ok' && ($r['trackedDownloadState'] ?? '') !== 'importBlocked') continue;
+            $msg = $r['statusMessages'][0]['messages'][0] ?? ($r['errorMessage'] ?? $r['trackedDownloadState'] ?? '');
+            $stuck[] = mb_substr($r['title'] ?? '?', 0, 90) . ': ' . mb_substr((string)$msg, 0, 140);
+        }
+        $out[$app] = ['queue' => (int)($q['totalRecords'] ?? 0), 'needs_attention' => count($stuck), 'stuck' => array_slice($stuck, 0, 8)];
+        if ($stuck) $out['findings'][] = "$app: " . count($stuck) . ' queue item(s) need attention.';
+    }
+    if (!$out['findings']) $out['findings'][] = 'Downloads look normal: nothing stuck, failed or paused.';
+    out($out);
+}
+
+function server_health(): never
+{
+    $var = @parse_ini_file('/var/local/emhttp/var.ini') ?: [];
+    $disks = @parse_ini_file('/var/local/emhttp/disks.ini', true) ?: [];
+    $list = [];
+    $findings = [];
+    foreach ($disks as $id => $d) {
+        $status = (string)($d['status'] ?? '');
+        if ($status === '' || str_starts_with($status, 'DISK_NP')) continue;  // empty slots (e.g. the unused parity2) are not failures
+        $size = (float)($d['fsSize'] ?? 0);
+        $pct = $size > 0 ? round(100 * (float)($d['fsUsed'] ?? 0) / $size) : null;
+        $temp = is_numeric($d['temp'] ?? null) ? (int)$d['temp'] : null;
+        $list[] = ['name' => $d['name'] ?? $id, 'type' => $d['type'] ?? '', 'status' => $status, 'temp_c' => $temp,
+                   'used_pct' => $pct, 'errors' => (int)($d['numErrors'] ?? 0), 'spun_down' => ($d['spundown'] ?? '0') === '1'];
+        if ($status !== 'DISK_OK') $findings[] = "{$d['name']}: $status.";
+        if ($temp !== null && $temp >= 50) $findings[] = "{$d['name']} is hot ({$temp} °C).";
+        if ((int)($d['numErrors'] ?? 0) > 0) $findings[] = "{$d['name']} has {$d['numErrors']} read/write error(s).";
+        if ($pct !== null && $pct >= 95 && ($d['type'] ?? '') !== 'Parity') $findings[] = "{$d['name']} is {$pct}% full.";
+    }
+    $df = [];
+    foreach (['/mnt/cache', '/mnt/user'] as $m) {
+        $t = @disk_total_space($m);
+        $f = @disk_free_space($m);
+        if ($t) $df[$m] = ['size_gb' => round($t / 1e9), 'free_gb' => round($f / 1e9), 'used_pct' => round(100 * (1 - $f / $t))];
+        if ($t && $f / $t < 0.08) $findings[] = "$m is " . round(100 * (1 - $f / $t)) . '% full.';
+    }
+    $resync = (int)($var['mdResync'] ?? 0) > 0;
+    if (($var['mdState'] ?? '') !== 'STARTED') $findings[] = 'The array is ' . ($var['mdState'] ?? 'unknown') . '.';
+    if ($resync) $findings[] = 'A parity ' . ($var['mdResyncAction'] ?? 'operation') . ' is running (' . round(100 * (int)$var['mdResyncPos'] / max(1, (int)$var['mdResyncSize'])) . '%).';
+    $load = sys_getloadavg();
+    $mem = [];
+    foreach (@file('/proc/meminfo') ?: [] as $l) if (preg_match('/^(MemTotal|MemAvailable):\s+(\d+)/', $l, $m)) $mem[$m[1]] = (int)$m[2];
+    $up = (int)(float)explode(' ', (string)@file_get_contents('/proc/uptime'))[0];
+    if (!$findings) $findings[] = 'Server looks healthy: array started, disks OK, no errors, space fine.';
+    out(['ok' => true, 'array' => ['state' => $var['mdState'] ?? '', 'parity_operation_running' => $resync,
+                                   'last_parity_sync' => isset($var['sbSynced']) ? date('Y-m-d', (int)$var['sbSynced']) : ''],
+         'disks' => $list, 'space' => $df, 'load' => array_map(fn($x) => round($x, 2), $load),
+         'memory_gb' => ['total' => round(($mem['MemTotal'] ?? 0) / 1048576, 1), 'available' => round(($mem['MemAvailable'] ?? 0) / 1048576, 1)],
+         'uptime_days' => round($up / 86400, 1), 'findings' => $findings]);
+}
+
+function container_restart(string $name, string $ref): never
+{
+    $rs = restartable();
+    if (!preg_match(CONTAINER_RE, $name) || !isset($rs[$name])) fail("$name is not on this server's restart list (restartable.conf).");
+    if (!isset(containers()[$name])) fail("No container called '$name' here.");
+    if ($rs[$name] === 'sabnzbd' && sab_busy()) fail('SABnzbd is downloading right now; not restarting.');
+    if ($rs[$name] === 'qbittorrent' && qbit_busy()) fail('qBittorrent is downloading right now; not restarting.');
+    note("restarting container $name" . ($ref ? " for $ref" : ''));
+    $log = sh('docker restart -t 60 ' . escapeshellarg($name), $rc);
+    if ($rc !== 0) fail("docker restart failed: " . mb_substr($log, 0, 300));
+    $t0 = time();
+    $state = '';
+    while (time() - $t0 < 180) {
+        sleep(3);
+        $c = containers()[$name] ?? [];
+        $state = ($c['state'] ?? '') . ($c['health'] ? "/{$c['health']}" : '');
+        if (($c['state'] ?? '') === 'running' && (!$c['health'] || $c['health'] === 'healthy')) break;
+    }
+    $secs = time() - $t0;
+    $ok = str_starts_with($state, 'running') && !str_contains($state, 'unhealthy') && !str_contains($state, 'starting');
+    notify($ok ? "$name restarted" : "$name restart: problem", "Restarted from TicketTaker" . ($ref ? " $ref" : '') . "; now $state after {$secs}s.", $ok ? 'normal' : 'alert');
+    out(['ok' => $ok, 'container' => $name, 'state' => $state, 'seconds' => $secs,
+         'message' => $ok ? "$name restarted and is $state again after {$secs} s." : "$name is $state after {$secs} s; check it.",
+         'error' => $ok ? null : "$name is $state after {$secs} s."]);
+}
+
+// ------------------------------------------------------------------ change log (GLaDOS)
+
+define('CHANGELOG', (LOCAL && getenv('TT_OPS_CHANGELOG')) ? (string)getenv('TT_OPS_CHANGELOG') : '/mnt/cache/appdata/claude-tools/context/docs/README.md');
+
+function changelog(string $b64): never
+{
+    // Built ONLY from validated fields: no free text from tickets or the model reaches this file, which Claude
+    // sessions read as context.
+    $p = b64json($b64);
+    $f = fn(string $k, string $re, string $def = '') => (isset($p[$k]) && preg_match($re, (string)$p[$k])) ? (string)$p[$k] : $def;
+    $server = $f('server', '/^(GLaDOS|Wheatley)$/');
+    $action = $f('action', '/^(plex-restart|plex-update|site-apply|site-revert|container-restart)$/');
+    if ($server === '' || $action === '') fail('Bad change-log fields.');
+    $ok = ($p['outcome'] ?? '') === 'ok';
+    $ref = $f('ref', '/^[A-Z]{2,4}\d{7}$/');
+    $by = $f('by', "/^[A-Za-z0-9 .'-]{1,60}$/", 'an agent');
+    $via = $f('via', '/^(ticket|rocky)$/', 'ticket');
+    $container = $f('container', CONTAINER_RE);
+    $site = $f('site', '/^[a-z0-9.-]{1,80}$/');
+    $file = $f('file', '#^[A-Za-z0-9_./ -]{1,200}$#');
+    $journal = $f('journal', '/^\d{8}-\d{6}-[0-9a-f]{6}$/');
+    $secs = (int)($p['seconds'] ?? 0);
+    $tag = $server === 'Wheatley' ? '[Wheatley] ' : '';
+    $what = match ($action) {
+        'plex-restart' => 'Plex server process restarted (s6, same version)',
+        'plex-update' => 'Plex beta updater run on demand (plex-beta-update.sh)',
+        'site-apply' => "Site text edited: $site " . ($file ? "`$file`" : 'a file'),
+        'site-revert' => "Site edit undone: $site " . ($file ? "`$file`" : 'a file'),
+        'container-restart' => "Container `$container` restarted",
+    };
+    $where = $via === 'rocky' ? 'from Ask Rocky' : ('from TicketTaker' . ($ref ? " $ref" : ''));
+    $title = '### ' . date('Y-m-d H:i') . ": {$tag}{$what} by Rocky/TicketTaker, approved by $by" . ($ok ? '' : ' (FAILED)');
+    $lines = ["- Automatic entry written by TicketTaker's ops helper ($where; fixed fields only, no free text)."];
+    $lines[] = '- Result: ' . ($ok ? 'OK' : 'failed') . ($secs ? ", {$secs} s" : '') . '.' . ($journal ? " Undo id `$journal` (journal in `tickettaker-ops/journal/` on $server)." : '');
+    $entry = $title . "\n" . implode("\n", $lines) . "\n\n";
+    $h = fopen(CHANGELOG, 'r+');
+    if (!$h || !flock($h, LOCK_EX)) fail('Change log not writable.');
+    $doc = stream_get_contents($h);
+    $pos = strpos($doc, "\n### ");
+    $doc = $pos === false ? $doc . "\n" . $entry : substr($doc, 0, $pos + 1) . $entry . substr($doc, $pos + 1);
+    ftruncate($h, 0);
+    rewind($h);
+    fwrite($h, $doc);
+    fflush($h);
+    flock($h, LOCK_UN);
+    fclose($h);
+    note("change log: $title");
+    out(['ok' => true, 'title' => $title]);
+}
+
 function site_revert(string $id): never
 {
     if (!preg_match('/^\d{8}-\d{6}-[0-9a-f]{6}$/', $id)) fail('Bad undo id.');
@@ -499,5 +778,10 @@ match ($verb) {
     'site-apply' => ($a1 && $a2) ? site_apply($a1, $a2) : fail('Usage: site-apply SITE B64'),
     'site-revert' => $a1 ? site_revert($a1) : fail('Usage: site-revert ID'),
     'site-errors' => $a1 ? site_errors($a1) : fail('Usage: site-errors SITE'),
+    'container-status' => container_status($a1),
+    'container-restart' => $a1 ? container_restart($a1, ticket_ref($a2)) : fail('Usage: container-restart NAME [TICKET]'),
+    'server-health' => server_health(),
+    'downloads' => downloads(),
+    'changelog' => ($a1 && gethostname() !== 'Wheatley') ? changelog($a1) : fail('The change log lives on GLaDOS.'),
     default => fail('Unknown action.'),
 };

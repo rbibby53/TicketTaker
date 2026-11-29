@@ -50,6 +50,15 @@ with or without an account; agents work tickets against SLAs and track projects 
   articles, similar past tickets (with their resolutions), Plex checks and the site's recent errors (from the ops
   helper's read-only `site-errors`). "Use as reply" puts the draft in the reply box; nothing is sent without you.
 
+**Ask Rocky (admins)**
+- A console where an admin asks in plain words ("is Plex OK on Wheatley?", "is anything stuck downloading?",
+  "restart sonarr on GLaDOS", "on woolheater.us change X to Y"). The model picks ONE action from a fixed list and
+  fills validated arguments; checks run at once and are explained, changes come back as a proposal with Confirm.
+  Quick-check buttons work without the model (and while Plex has the GPU).
+- Every change made through TicketTaker (restart, update, site edit or undo, from a ticket or the console) adds an
+  entry to the server change log through the helper's `changelog` verb, built from fixed fields only, so ticket
+  or model text can never reach that file.
+
 **Troubleshooting actions (optional)**
 - With `OPS_TARGETS` set, agents get a Troubleshooting panel on each ticket: check, restart or update Plex on
   each server, and make small text changes to hosted sites (the model drafts the exact replacement, you see a

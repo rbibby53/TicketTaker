@@ -206,3 +206,13 @@
     location.reload();
   }, secs * 1000);
 })();
+
+/* show that the assistant is thinking while a chat message is sent (the request takes a few seconds) */
+(function () {
+  const f = document.querySelector("form[data-busy-label]");
+  if (!f) return;
+  f.addEventListener("submit", () => {
+    const b = f.querySelector("button[type=submit]");
+    if (b) { b.disabled = true; b.textContent = f.dataset.busyLabel; }
+  });
+})();

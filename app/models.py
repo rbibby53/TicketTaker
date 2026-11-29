@@ -395,6 +395,29 @@ class AssistantReply(Base):
             return []
 
 
+class RockyMessage(Base):
+    """The admin console conversation with the assistant (Ask Rocky)."""
+    __tablename__ = "rocky_messages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("people.id", ondelete="CASCADE"), index=True)
+    role: Mapped[str] = mapped_column(String(10))  # user | rocky
+    kind: Mapped[str] = mapped_column(String(20), default="text")  # text | result | proposal
+    text: Mapped[str] = mapped_column(Text, default="")
+    data_json: Mapped[str] = mapped_column(Text, default="{}")
+    status: Mapped[str] = mapped_column(String(20), default="")  # proposals: pending|running|done|failed|cancelled
+    ops_run_id: Mapped[int | None] = mapped_column(ForeignKey("ops_runs.id", ondelete="SET NULL"))
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    @property
+    def data(self) -> dict:
+        try:
+            return json.loads(self.data_json or "{}")
+        except ValueError:
+            return {}
+
+
 class OpsRun(Base):
     """One troubleshooting action run on a server through the ops helper (see app/ops.py)."""
     __tablename__ = "ops_runs"

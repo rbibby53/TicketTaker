@@ -11,7 +11,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from . import assistant, auth, backup, mail, ops, seed, sla, tickets, triage
 from .config import get_settings
 from .db import SessionLocal
-from .routes import admin, desk, kbroutes, projects, public
+from .routes import admin, desk, kbroutes, projects, public, rockyroutes
 from .templating import render
 
 log = logging.getLogger("tickettaker")
@@ -111,7 +111,8 @@ def create_app() -> FastAPI:
     app.add_middleware(SessionMiddleware, secret_key=s.secret_key, session_cookie="tt_session",
                        max_age=60 * 60 * 24 * 14, same_site="lax", https_only=s.secure_cookies)
     app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
-    for r in (auth.router, public.router, kbroutes.router, desk.router, projects.router, admin.router):
+    for r in (auth.router, public.router, kbroutes.router, desk.router, projects.router, rockyroutes.router,
+              admin.router):
         app.include_router(r)
 
     @app.exception_handler(auth.LoginRequired)

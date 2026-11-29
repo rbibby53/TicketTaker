@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block title %}Ask {{ name }}{% endblock %}
+{% block wrapclass %}narrow{% endblock %}
+
+{% macro findings(results) %}
+{% for srv, r in results.items() %}
+  <div class="res">
+    <div class="res-hd"><strong>{{ srv }}</strong>{% if r.ok is sameas false %} <span class="badge st-on_hold">Failed</span>{% endif %}</div>
+    {% if r.ok is sameas false %}<p class="err mb0">{{ r.error }}</p>{% endif %}
+    {% if r.findings %}<ul class="plain">{% for f in r.findings %}<li>{{ f }}</li>{% endfor %}</ul>{% endif %}
+    {% if r.problems %}<ul class="plain">{% for f in r.problems %}<li>{{ f }}</li>{% endfor %}</ul>{% elif r.containers and not r.findings %}<p class="meta mb0">{{ r.containers | length }} containers, all running and healthy.</p>{% endif %}
+    {% if r.container %}<p class="meta mb0">{{ r.container.name }}: {{ r.container.state }}{% if r.container.health %} ({{ r.container.health }}){% endif %} · {{ r.container.restarts }} restart(s) · started {{ r.container.started }} · {{ r.log_issue_count }} log warning/error line(s) in the {{ r.window }}</p>{% endif %}
+    {% if r.links %}<ul class="plain">{% for l in r.links %}<li><a href="{{ l.url }}">{{ l.title }}</a></li>{% endfor %}</ul>{% endif %}
+    {% if r.log_issues or r.top_4xx or r.recent_5xx or r.stuck or r.errors or r.disks %}
+    <details><summary class="meta">Details</summary><pre class="ev">{{ r | tojson(indent=1) }}</pre></details>
+    {% endif %}
+  </div>
+{% endfor %}
+{% endmacro %}
+
+{% block content %}
+<div class="pagehead">
+  <div><h1>Ask {{ name }}</h1><div class="sub">Checks run right away. Anything that changes a server waits for your Confirm and is written to the change log.</div></div>
+  {% if msgs %}<form method="post" action="/rocky/clear" class="actions"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small" type="submit">Clear conversation</button></form>{% endif %}
+</div>
+
+{% if ops_on %}
+<form class="panel quickbar" method="post" action="/rocky/quick">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="bd actions">
+    <span class="muted">Quick check</span>
+    <label class="sr-only" for="qs">Server</label>
+    <select id="qs" name="server" class="w-auto"><option value="both">Both servers</option>{% for t in targets %}<option>{{ t }}</option>{% endfor %}</select>
+    <button class="btn small" type="submit" name="action" value="server-health">Server health</button>
+    <button class="btn small" type="submit" name="action" value="downloads">Downloads</button>
+    <button class="btn small" type="submit" name="action" value="plex-health">Plex</button>
+    <button class="btn small" type="submit" name="action" value="container-status">Containers</button>
+  </div>
+</form>
+{% endif %}
+
+<section class="panel chat mt">
+  {% if busy %}<div class="notice warn mb0"><p>{{ busy }} {{ name }} stays off the GPU until Plex is done; quick checks still work.</p></div>{% endif %}
+  <ol class="msgs">
+    {% for m in msgs %}
+    <li class="msg {{ m.role }} {{ m.kind }}">
+      <div class="who">{{ "You" if m.role == "user" else name }} <time>{{ m.created_at | ago }}</time>
+        {% if m.kind == "proposal" %}<span class="badge {{ {'pending': 'st-new', 'running': 'st-on_hold', 'done': 'st-active', 'failed': 'st-closed', 'cancelled': 'st-closed'}.get(m.status, '') }}">{{ {'pending': 'Waiting for you', 'running': 'Running…', 'done': 'Done', 'failed': 'Failed', 'cancelled': 'Cancelled'}.get(m.status, m.status) }}</span>{% endif %}</div>
+      <div class="prose">{{ m.text | md }}</div>
+      {% if m.kind == "result" and m.data.results %}{{ findings(m.data.results) }}{% endif %}
+      {% if m.kind == "proposal" %}
+        {% if m.data.diff %}<pre class="diff">{% for l in m.data.diff.splitlines() %}<span class="{{ 'add' if l.startswith('+') and not l.startswith('+++') else 'del' if l.startswith('-') and not l.startswith('---') else 'hdr' if l.startswith('@@') else '' }}">{{ l }}</span>{% endfor %}</pre>{% endif %}
+        {% if m.status == "pending" %}
+        <div class="actions">
+          <form method="post" action="/rocky/{{ m.id }}/confirm" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small primary" type="submit">{{ icon("check") }} Confirm</button></form>
+          <form method="post" action="/rocky/{{ m.id }}/cancel" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small" type="submit">Cancel</button></form>
+        </div>
+        {% endif %}
+      {% endif %}
+    </li>
+    {% else %}
+    <li class="empty">Ask in plain words, for example: “Is Plex OK on Wheatley?”, “Why is woolheater.us throwing errors?”, “Is anything stuck in the downloads?”, “Restart sonarr on GLaDOS”, “On woolheater.us change Recieption to Reception”.</li>
+    {% endfor %}
+  </ol>
+  <span id="end"></span>
+  <form class="composer" method="post" action="/rocky" data-busy-label="{{ name }} is working…">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="sr-only" for="q">Message</label>
+    <div class="askrow">
+      <input type="text" id="q" name="q" maxlength="2000" autocomplete="off" placeholder="Ask {{ name }} to check on or do something" {% if not ai %}disabled{% endif %} autofocus>
+      <button class="btn primary" type="submit" {% if not ai %}disabled{% endif %}>Send</button>
+    </div>
+    {% if not ai %}<p class="meta mt-s mb0">Chatting needs the local model (Admin → AI triage). The quick checks work without it.</p>{% endif %}
+    {% if running %}<span data-reload-after="5"></span>{% endif %}
+  </form>
+</section>
+{% endblock %}
