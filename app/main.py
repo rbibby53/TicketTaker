@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import assistant, auth, backup, mail, ops, seed, sla, tickets, triage
+from . import assistant, auth, backup, mail, monitor, ops, seed, sla, tickets, triage, weekly
 from .config import get_settings
 from .db import SessionLocal
 from .routes import admin, desk, kbroutes, projects, public, rockyroutes
@@ -42,6 +42,8 @@ def housekeeping(minute: int = 0) -> None:
                 log.info("Auto-closed %d resolved ticket(s)", n)
             db.commit()
         mail.send_due(db)
+    monitor.tick()  # Rocky's nightly check (starts its own thread when due)
+    weekly.tick()  # and the weekly deep check
 
 
 def triage_pass() -> None:

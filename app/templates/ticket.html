@@ -8,7 +8,7 @@
     <div class="tickethead"><span class="num">{{ t.number }}</span><span class="tag">{{ KINDS[t.kind] }}</span>{{ state(t.state) }}{{ prio(t.priority) }}
       {% for v in slas %}{% if v.status in ("breached", "at_risk") and v.sla.stage != "achieved" %}{{ slaflag(v.status) }}{% endif %}{% endfor %}</div>
     <h1>{{ t.title }}</h1>
-    <div class="sub">Opened {{ t.created_at | local }} by {{ t.opened_by.label if t.opened_by else t.requester.label }} via {{ {"public": "public form", "portal": "portal", "agent": "agent"}.get(t.source, t.source) }}</div>
+    <div class="sub">Opened {{ t.created_at | local }} by {{ t.opened_by.label if t.opened_by else t.requester.label }} via {{ {"public": "public form", "portal": "portal", "agent": "agent", "monitor": "the nightly or weekly server check"}.get(t.source, t.source) }}</div>
   </div>
   <div class="actions">
     {% if t.assignee_id != user.id and t.is_open %}
