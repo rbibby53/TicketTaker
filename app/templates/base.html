@@ -22,7 +22,7 @@
         <a href="/tasks" class="{{ 'on' if path.startswith('/tasks') }}">Tasks</a>
         <a href="/kb" class="{{ 'on' if path.startswith('/kb') }}">Knowledge</a>
         <a href="/" class="{{ 'on' if path in ('/', '/report', '/catalog') or path.startswith('/catalog/') }}">Portal</a>
-        {% if user.is_admin %}<a href="/admin" class="{{ 'on' if path.startswith('/admin') }}">Admin</a>{% endif %}
+        {% if user.is_admin %}<a href="/rocky" class="{{ 'on' if path.startswith('/rocky') }}">Ask {{ portal.assistant_name or "Rocky" }}</a><a href="/admin" class="{{ 'on' if path.startswith('/admin') }}">Admin</a>{% endif %}
       {% else %}
         <a href="/" class="{{ 'on' if path == '/' }}">Home</a>
         <a href="/report" class="{{ 'on' if path == '/report' }}">Report an issue</a>

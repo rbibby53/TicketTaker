@@ -1,0 +1,12 @@
+# restartable.conf (GLaDOS): containers TicketTaker / Rocky may restart (agent confirms each time). name|busy check
+# busy checks: none | sabnzbd (refuse while downloading) | qbittorrent (refuse while downloading > 50 KB/s).
+# Deliberately NOT listed: authentik*, NPMplus, crowdsec, php-fpm, MariaDB, romm, tickettaker*, Plex (has its own
+# s6 restart: a container restart would install a beta). Added 2026-11-28 with Ryan's "Restart containers" choice.
+sonarr|none
+radarr|none
+lidarr|none
+prowlarr|none
+seerr|none
+sabnzbd|sabnzbd
+binhex-qbittorrentvpn|qbittorrent
+binhex-official-byparr|none

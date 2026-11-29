@@ -87,7 +87,7 @@ def render(request: Request, name: str, ctx: dict | None = None, status_code: in
     s = get_settings()
     with SessionLocal() as db:
         portal = {k: appsettings.get(db, k) for k in ("support_name", "public_form", "portal_title",
-                                                       "portal_intro")}
+                                                       "portal_intro", "assistant_name")}
     base = {
         "user": getattr(request.state, "user", None),
         "csrf": csrf_token(request),

@@ -36,6 +36,11 @@ ACTIONS = {
     "site-apply": ("Apply a site edit", True, 90),
     "site-revert": ("Undo a site edit", True, 90),
     "site-errors": ("Website error logs", False, 60),
+    "container-status": ("Container status", False, 60),
+    "container-restart": ("Restart a container", True, 300),
+    "server-health": ("Server health", False, 60),
+    "downloads": ("Download queues", False, 90),
+    "changelog": ("Write the change log", False, 30),  # bookkeeping, not itself a change to log
 }
 _pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="ops")
 _sites_cache: dict = {"at": 0.0, "sites": {}}
@@ -136,10 +141,14 @@ def _execute(run_id: int) -> None:
             return
         p = run.payload
         ref = (db.get(Ticket, run.ticket_id).number if run.ticket_id else "")
-        if run.action in ("plex-health",):
+        if run.action in ("plex-health", "server-health", "downloads"):
             res = call(run.target, run.action)
         elif run.action in ("plex-restart", "plex-update"):
             res = call(run.target, run.action, *([ref] if ref else []))
+        elif run.action == "container-status":
+            res = call(run.target, run.action, *([p["container"]] if p.get("container") else []))
+        elif run.action == "container-restart":
+            res = call(run.target, run.action, p.get("container", ""), *([ref] if ref else []))
         elif run.action == "site-revert":
             res = call(run.target, run.action, p.get("journal", ""))
         else:
@@ -158,6 +167,32 @@ def _execute(run_id: int) -> None:
             db.add(Comment(ticket_id=t.id, author_id=run.started_by_id, body=summary(run, res), internal=True))
             t.updated_at = utcnow()
         db.commit()
+        if ACTIONS.get(run.action, ("", False))[1]:
+            log_change(db, run, res, ref)
+        if run.payload.get("chat_id"):
+            from . import rocky
+
+            rocky.run_finished(db, run)
+
+
+CHANGE_LOG_TARGET = "GLaDOS"  # the server whose helper writes the shared change log (claude-tools/context/docs)
+
+
+def log_change(db: Session, run: OpsRun, res: dict, ref: str) -> None:
+    """Every change (restart, update, site edit, undo) gets an entry in the server change log, as a person's would.
+    Only fixed fields are sent; the helper builds the text."""
+    if CHANGE_LOG_TARGET not in targets():
+        return
+    p = run.payload
+    who = run.started_by.label if run.started_by else "an agent"
+    fields = {"server": run.target, "action": run.action, "outcome": "ok" if res.get("ok") else "failed",
+              "ref": ref, "by": "".join(ch for ch in who if ch.isalnum() or ch in " .'-")[:60] or "an agent",
+              "via": "rocky" if p.get("chat_id") else "ticket", "container": p.get("container", ""),
+              "site": p.get("label") or res.get("site", ""), "file": res.get("file", ""),
+              "journal": res.get("journal") or p.get("journal", ""), "seconds": int(res.get("seconds") or 0)}
+    out = call(CHANGE_LOG_TARGET, "changelog", b64(fields), timeout=30)
+    if not out.get("ok"):
+        log.warning("Change log entry for run %s failed: %s", run.id, out.get("error"))
 
 
 def recover_interrupted(db: Session) -> None:
@@ -196,6 +231,10 @@ def summary(run: OpsRun, res: dict) -> str:
                 f"```diff\n{res.get('diff', '')[:6000]}\n```")
     if run.action == "site-revert":
         return f"{head}: `{res.get('file')}` restored."
+    if res.get("message"):
+        return f"{head}: {res['message']}"
+    if res.get("findings"):
+        return "\n".join([head + ":", ""] + [f"- {f}" for f in res["findings"]])
     return head
 
 
