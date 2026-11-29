@@ -40,6 +40,7 @@ ACTIONS = {
     "container-restart": ("Restart a container", True, 300),
     "server-health": ("Server health", False, 60),
     "downloads": ("Download queues", False, 90),
+    "deep-check": ("Weekly deep check", False, 300),
     "changelog": ("Write the change log", False, 30),  # bookkeeping, not itself a change to log
 }
 _pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="ops")

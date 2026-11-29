@@ -17,10 +17,21 @@ DEFAULTS: dict[str, Any] = {
     "support_name": "TicketTaker",
     "default_group_id": None,
     "ai_mode": "suggest",  # off | suggest | auto (only used when OLLAMA_URL is set)
-    "ops_auto_checks": True,
+    "ops_auto_checks": True,  # run read-only checks (Plex health) on their own for matching tickets
     "assistant_name": "Rocky",  # the AI assistant's name, shown on its replies (always marked as automated)
     "assistant_answers": True,  # reply to the requester on its own when a public KB article clearly answers it
-    "assistant_drafts": True,  # prepare a suggested reply for agents on every new ticket  # run read-only checks (Plex health) on their own for matching tickets
+    "assistant_drafts": True,  # prepare a suggested reply for agents on every new ticket
+    "monitor_enabled": True,  # Rocky's nightly check (needs OPS_TARGETS)
+    "monitor_time": "05:30",  # local time; after the nightly backups/updates (Ryan, 2026-11-28)
+    "monitor_checks": ["server", "containers", "sites"],  # downloads deliberately not ticketed (Ryan)
+    "monitor_ignore": "",  # comma-separated container names stopped on purpose
+    "monitor_last": None,
+    "monitor_last_date": None,
+    "weekly_enabled": True,  # Rocky's weekly deep check (needs OPS_TARGETS)
+    "weekly_day": 6,  # Mon=0 … Sun=6
+    "weekly_time": "06:30",  # Sunday 06:30: after the 03:00 Appdata Backup and the 05:30 nightly check (Ryan, 2026-11-28)
+    "weekly_last": None,  # last summary incl. the report (shown on the admin page)
+    "weekly_last_date": None,
     "seeded": False,
 }
 

@@ -65,6 +65,19 @@ with or without an account; agents work tickets against SLAs and track projects 
   allowlisted change). `ops/rocky` is a host wrapper for `docker exec`. Used by Claude sessions on the servers so simple
   checks don't mean reading raw command output.
 
+**Nightly and weekly checks (optional, no model)**
+- With `OPS_TARGETS` set, Rocky checks every server each night (default 05:30): array, disks, temperatures, free
+  space, containers, Plex, and website errors. Each real problem becomes one ticket, routed and prioritised by fixed
+  rules. A problem is re-checked 5 minutes later before it counts, so a container caught mid-restart isn't one.
+  Later runs add a "still present" note instead of a second ticket, and a note when the problem is gone.
+- A weekly deep check (default Sunday 06:30) also looks at SMART data (never spinning up sleeping disks), parity
+  age and errors, backup ages, the most frequent error in each container's logs, plugin and OS updates, the
+  security scan, certificates, CrowdSec, the *arr health checks, Plex library scans and download queues. Problems
+  open tickets the same way. A report covering everything is emailed to every admin and kept under Admin → AI triage.
+- Closing a ticket while the problem is still there means "accepted": no new ticket until the problem goes away
+  and comes back. Counters that only grow (reallocated sectors, CRC errors) open a new ticket when the number rises.
+  A server that can't be reached doesn't clear its open tickets. Times, checks and ignored containers are set in Admin → AI triage.
+
 **Troubleshooting actions (optional)**
 - With `OPS_TARGETS` set, agents get a Troubleshooting panel on each ticket: check, restart or update Plex on
   each server, and make small text changes to hosted sites (the model drafts the exact replacement, you see a

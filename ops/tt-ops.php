@@ -21,6 +21,9 @@
 //   container-restart NAME [TICKET]          restart a container listed in restartable.conf (busy checks for SAB/qBittorrent)
 //   server-health                            read-only: array, disks, temps, space, load, memory
 //   downloads                                read-only: SABnzbd, qBittorrent, Sonarr/Radarr/Lidarr queues: stuck/failed items
+//   deep-check                               read-only, weekly: SMART (live or Unraid's cache, never wakes disks), parity age,
+//                                            backup ages, 7 days of container log errors, plugin updates, security scan,
+//                                            certificates, CrowdSec, *arr health, Plex library scans
 //   changelog B64{fields}                    GLaDOS only: add an entry to claude-tools/context/docs/README.md from FIXED fields
 // Logs to syslog (tag tt-ops). Same file on every server; only sites.conf differs. Source: rbibby53/TicketTaker ops/.
 declare(strict_types=1);
@@ -686,6 +689,174 @@ function container_restart(string $name, string $ref): never
          'error' => $ok ? null : "$name is $state after {$secs} s."]);
 }
 
+// ------------------------------------------------------------------ weekly deep check (read-only)
+
+// container log lines that are known, harmless noise (lower-case substrings)
+const LOG_NOISE = ["rss sync didn't cover", 'retrying in 15 seconds', 'browser handle read', 'no recaptcha site key',
+                   'unable to parse file', 'certificate verify', 'tba title', 'access forbidden by rule', 'crowdsec',
+                   'aborted connection', 'limiting requests'];  // limiting requests = nginx rate limit doing its job
+
+function days_since(int $ts): ?float
+{
+    return $ts > 0 ? round((time() - $ts) / 86400, 1) : null;
+}
+
+function newest_in(string $dir, string $pattern = '*'): ?int
+{
+    $best = 0;
+    foreach (glob(rtrim($dir, '/') . '/' . $pattern, GLOB_NOSORT) ?: [] as $p) $best = max($best, (int)@filemtime($p));
+    return $best ?: null;
+}
+
+function smart_report(): array
+{
+    $disks = @parse_ini_file('/var/local/emhttp/disks.ini', true) ?: [];
+    $out = [];
+    foreach ($disks as $id => $d) {
+        $dev = trim((string)($d['device'] ?? ''));
+        $name = (string)($d['name'] ?? $id);
+        if ($dev === '' || !preg_match('/^(sd[a-z]+|nvme\d+n\d+)$/', $dev)) continue;
+        $j = json_decode(sh('smartctl -n standby -H -A -j /dev/' . $dev), true) ?: [];
+        $r = ['name' => $name, 'device' => $dev, 'source' => 'live'];
+        $attr = [];
+        if (($j['smartctl']['exit_status'] ?? 0) & 2 || empty($j['smart_status'])) {
+            // asleep: use the copy Unraid saved when it last spun up (never wake a disk for this)
+            $r['source'] = 'cache';
+            $txt = (string)@file_get_contents("/var/local/emhttp/smart/$name");
+            foreach (['Reallocated_Sector_Ct' => 'reallocated', 'Current_Pending_Sector' => 'pending',
+                      'Offline_Uncorrectable' => 'offline_uncorrectable', 'UDMA_CRC_Error_Count' => 'crc',
+                      'Reported_Uncorrect' => 'reported_uncorrect'] as $k => $v)
+                if (preg_match("/\\b$k\\b.*?(\\d+)\\s*$/m", $txt, $m)) $attr[$v] = (int)$m[1];
+            if (preg_match('/Media and Data Integrity Errors:\s+(\d+)/', $txt, $m)) $attr['media_errors'] = (int)$m[1];
+            if (preg_match('/Percentage Used:\s+(\d+)%/', $txt, $m)) $attr['wear_pct'] = (int)$m[1];
+            // the attribute table has a "WHEN_FAILED" column header: only an actual verdict or a failing attribute counts
+            $r['passed'] = $txt === '' ? null : !preg_match('/test result:\s*FAILED|FAILING_NOW/', $txt);
+        } else {
+            $r['passed'] = (bool)($j['smart_status']['passed'] ?? true);
+            foreach ($j['ata_smart_attributes']['table'] ?? [] as $a) {
+                $map = [5 => 'reallocated', 197 => 'pending', 198 => 'offline_uncorrectable', 199 => 'crc', 187 => 'reported_uncorrect'];
+                if (isset($map[$a['id']])) $attr[$map[$a['id']]] = (int)($a['raw']['value'] ?? 0);
+            }
+            if ($n = $j['nvme_smart_health_information_log'] ?? null) {
+                $attr += ['media_errors' => (int)$n['media_errors'], 'wear_pct' => (int)$n['percentage_used'],
+                          'spare_pct' => (int)$n['available_spare'], 'critical_warning' => (int)$n['critical_warning']];
+            }
+            if (isset($j['temperature']['current'])) $r['temp_c'] = (int)$j['temperature']['current'];
+        }
+        $r['attributes'] = $attr;
+        $out[] = $r;
+    }
+    return $out;
+}
+
+function log_groups(): array
+{
+    // every container's last 7 days, error-ish lines grouped by their shape (numbers, ids and IPs removed)
+    $out = [];
+    foreach (containers() as $name => $c) {
+        if ($c['state'] !== 'running') continue;
+        $raw = sh('docker logs --since 168h --tail 40000 ' . escapeshellarg($name));
+        $groups = [];
+        foreach (explode("\n", $raw) as $l) {
+            if (!preg_match('/\b(error|exception|fatal|panic|critical|traceback)\b/i', $l)) continue;
+            $low = strtolower($l);
+            foreach (LOG_NOISE as $n) if (str_contains($low, $n)) continue 2;
+            $clean = preg_replace('/\x1b?\[[0-9;]*m/', '', no_ips($l));
+            $key = preg_replace(['/\d{4}-\d\d-\d\d[T ][\d:.,]+Z?/', '/[0-9a-f]{8,}/i', '/\d+/'], ['', '#', '#'], $clean);
+            $key = mb_substr(trim($key), 0, 160);
+            $groups[$key] = ['n' => ($groups[$key]['n'] ?? 0) + 1, 'example' => mb_substr(trim($clean), 0, 240), 'id' => substr(md5($key), 0, 10)];
+        }
+        if (!$groups) continue;
+        uasort($groups, fn($a, $b) => $b['n'] <=> $a['n']);
+        $out[$name] = ['total' => array_sum(array_column($groups, 'n')), 'top' => array_values(array_slice($groups, 0, 4))];
+    }
+    uasort($out, fn($a, $b) => $b['total'] <=> $a['total']);
+    return $out;
+}
+
+function cert_report(): array
+{
+    $base = '/mnt/cache/appdata/npmplus/data';
+    $used = [];
+    foreach (glob("$base/nginx/proxy_host/*.conf") ?: [] as $f) {
+        if (preg_match('#/data/tls/certbot/live/(npm-\d+)/#', (string)file_get_contents($f), $m)) {
+            preg_match('/server_name\s+([^;]+);/', (string)file_get_contents($f), $s);
+            $used[$m[1]][] = trim(str_replace('"', '', explode(' ', trim($s[1] ?? '?'))[0]));
+        }
+    }
+    $out = [];
+    foreach ($used as $cert => $hosts) {
+        $pem = "$base/tls/certbot/live/$cert/fullchain.pem";
+        $x = @openssl_x509_parse((string)@file_get_contents($pem));
+        if (!$x) { $out[] = ['cert' => $cert, 'hosts' => array_unique($hosts), 'error' => 'unreadable']; continue; }
+        $out[] = ['cert' => $cert, 'hosts' => array_values(array_unique($hosts)), 'days_left' => round(($x['validTo_time_t'] - time()) / 86400, 1)];
+    }
+    usort($out, fn($a, $b) => ($a['days_left'] ?? -99) <=> ($b['days_left'] ?? -99));
+    return $out;
+}
+
+function deep_check(): never
+{
+    $out = ['ok' => true, 'smart' => smart_report()];
+    // parity: last line of Unraid's history "date|seconds|speed|exit|errors|action|size"
+    $hist = array_filter(@file('/boot/config/parity-checks.log', FILE_IGNORE_NEW_LINES) ?: []);
+    if ($last = end($hist)) {
+        [$when, $secs, , $exit, $errors, $action] = array_pad(explode('|', $last), 6, '');
+        $dt = DateTime::createFromFormat('Y M j H:i:s', trim($when));  // Unraid writes "2026 Nov 21 22:05:33"
+        $ts = $dt ? $dt->getTimestamp() : 0;
+        $out['parity'] = ['last' => date('Y-m-d', $ts), 'days_ago' => days_since($ts), 'hours' => round((int)$secs / 3600, 1),
+                          'errors' => (int)$errors, 'exit' => (int)$exit, 'action' => $action];
+    }
+    $bk = [];
+    $ab = json_decode((string)@file_get_contents('/boot/config/plugins/appdata.backup/config.json'), true);
+    if (!empty($ab['destination'])) $bk['Appdata Backup'] = days_since((int)newest_in($ab['destination'], 'ab_*'));
+    if (is_dir('/mnt/cache/appdata/tickettaker/data/backups')) $bk['TicketTaker database'] = days_since((int)newest_in('/mnt/cache/appdata/tickettaker/data/backups', '*.gz'));
+    if (is_dir('/mnt/cache/appdata/authentik-backups')) $bk['Authentik dumps (taken before upgrades)'] = days_since((int)newest_in('/mnt/cache/appdata/authentik-backups'));
+    if (is_dir('/mnt/cache/appdata/backups/plex-beta-update')) $bk['Plex DB snapshots (taken before updates)'] = days_since((int)newest_in('/mnt/cache/appdata/backups/plex-beta-update'));
+    $out['backups_days_ago'] = $bk;
+    $out['logs'] = log_groups();
+    // updates: Unraid's own last plugin check (/tmp/plugins) against what's installed; OS version for the record
+    $pl = '/usr/local/emhttp/plugins/dynamix.plugin.manager/scripts/plugin';
+    $upd = [];
+    foreach (glob('/var/log/plugins/*.plg') ?: [] as $f) {
+        $n = basename($f);
+        if (!is_file("/tmp/plugins/$n")) continue;
+        $a = trim(sh("$pl version " . escapeshellarg($f)));
+        $b = trim(sh("$pl version " . escapeshellarg("/tmp/plugins/$n")));
+        if ($a !== '' && $b !== '' && $a !== $b && strcmp($b, $a) > 0) $upd[] = "$n $a → $b";
+    }
+    preg_match('/version="([^"]+)"/', (string)@file_get_contents('/etc/unraid-version'), $v);
+    $out['updates'] = ['unraid' => $v[1] ?? '', 'plugins_checked' => is_dir('/tmp/plugins') ? date('Y-m-d', (int)filemtime('/tmp/plugins')) : null,
+                       'plugins' => $upd];
+    $sum = '/mnt/cache/appdata/security-scan/state/last-summary.txt';
+    if (is_file($sum)) {
+        $t = (string)file_get_contents($sum);
+        $out['security_scan'] = ['date' => date('Y-m-d', (int)filemtime($sum)), 'days_ago' => days_since((int)filemtime($sum)),
+                                 'new_criticals' => preg_match('/new criticals:\s*(\d+)/', $t, $m) ? (int)$m[1] : null,
+                                 'summary' => mb_substr(trim($t), 0, 600)];
+    }
+    $out['certificates'] = cert_report();
+    if (isset(containers()['crowdsec'])) {
+        $b = json_decode(sh('docker exec crowdsec cscli bouncers list -o json'), true) ?: [];
+        $out['crowdsec'] = ['bouncers' => array_map(fn($x) => ['name' => $x['name'] ?? '', 'minutes_since_pull' =>
+            isset($x['last_pull']) ? round((time() - strtotime($x['last_pull'])) / 60) : null], $b),
+            'capi' => str_contains(sh('docker exec crowdsec cscli capi status'), 'enabled')];
+    }
+    $health = [];
+    foreach (['sonarr' => '/api/v3/health', 'radarr' => '/api/v3/health', 'lidarr' => '/api/v1/health', 'prowlarr' => '/api/v1/health'] as $app => $path) {
+        if (!is_file("/mnt/cache/appdata/$app/config.xml")) continue;
+        $h = arr_api($app, $path);
+        $health[$app] = $h === null ? [['type' => 'error', 'message' => "$app did not answer"]]
+            : array_map(fn($x) => ['type' => $x['type'] ?? '', 'message' => mb_substr((string)($x['message'] ?? ''), 0, 200)], $h);
+    }
+    $out['arr_health'] = $health;
+    $libs = plex_api('/library/sections');
+    $out['plex_libraries'] = array_map(fn($s) => ['title' => $s['title'] ?? '', 'type' => $s['type'] ?? '',
+        'days_since_scan' => isset($s['scannedAt']) ? days_since((int)$s['scannedAt']) : null, 'refreshing' => (bool)($s['refreshing'] ?? false)],
+        $libs['MediaContainer']['Directory'] ?? []);
+    out($out);
+}
+
 // ------------------------------------------------------------------ change log (GLaDOS)
 
 define('CHANGELOG', (LOCAL && getenv('TT_OPS_CHANGELOG')) ? (string)getenv('TT_OPS_CHANGELOG') : '/mnt/cache/appdata/claude-tools/context/docs/README.md');
@@ -782,6 +953,7 @@ match ($verb) {
     'container-restart' => $a1 ? container_restart($a1, ticket_ref($a2)) : fail('Usage: container-restart NAME [TICKET]'),
     'server-health' => server_health(),
     'downloads' => downloads(),
+    'deep-check' => deep_check(),
     'changelog' => ($a1 && gethostname() !== 'Wheatley') ? changelog($a1) : fail('The change log lives on GLaDOS.'),
     default => fail('Unknown action.'),
 };

@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import appsettings, backup, mail
+from .. import appsettings, backup, mail, weekly
 from ..auth import require_admin, verify_csrf
 from ..catalog import clean_fields
 from ..config import get_settings
@@ -324,7 +324,9 @@ def ai_page(request: Request, user: Person = Depends(require_admin), db: Session
             "drafts": appsettings.get(db, "assistant_drafts"),
             "counts": dict(db.execute(select(AssistantReply.decision, func.count()).where(AssistantReply.status == "done")
                                       .group_by(AssistantReply.decision)).all())}
-    return render(request, "admin/ai.html", {"ops": opsx, "asst": asst,
+    mon = {k: appsettings.get(db, f"monitor_{k}") for k in ("enabled", "time", "checks", "ignore", "last")}
+    wk = {k: appsettings.get(db, f"weekly_{k}") for k in ("enabled", "day", "time", "last")}
+    return render(request, "admin/ai.html", {"ops": opsx, "asst": asst, "mon": mon, "wk": wk, "DAYS": weekly.DAYS,
         "mode": triage.mode(db), "saved_mode": appsettings.get(db, "ai_mode"), "status": status, "rows": rows,
         "counts": counts, "done": done, "pending": pending, "pull": _pull_state, "busy": triage.gpu_busy(),
         "median_ms": times[len(times) // 2] if times else None, "s": get_settings(),
@@ -356,6 +358,57 @@ async def ai_assistant_save(request: Request, user: Person = Depends(require_adm
     db.commit()
     flash(request, "Assistant settings saved.")
     return RedirectResponse("/admin/ai#assistant", status_code=303)
+
+
+@router.post("/ai/monitor", dependencies=[Depends(verify_csrf)])
+async def ai_monitor_save(request: Request, user: Person = Depends(require_admin), db: Session = Depends(get_db)):
+    import re as _re
+
+    form = await read_form(request)
+    tm = str(form.get("monitor_time") or "05:30")
+    appsettings.put(db, "monitor_enabled", form.get("monitor_enabled") == "on")
+    appsettings.put(db, "monitor_time", tm if _re.match(r"^([01]\d|2[0-3]):[0-5]\d$", tm) else "05:30")
+    appsettings.put(db, "monitor_checks", [c for c in form.getlist("monitor_checks") if c in ("server", "containers", "sites")])
+    appsettings.put(db, "monitor_ignore", ", ".join(x.strip() for x in str(form.get("monitor_ignore") or "").split(",")
+                                                    if _re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$", x.strip()))[:1000])
+    db.commit()
+    flash(request, "Nightly check settings saved.")
+    return RedirectResponse("/admin/ai#monitor", status_code=303)
+
+
+@router.post("/ai/monitor/run", dependencies=[Depends(verify_csrf)])
+async def ai_monitor_run(request: Request, user: Person = Depends(require_admin)):
+    import threading
+
+    from .. import monitor
+
+    threading.Thread(target=monitor.run, kwargs={"confirm_after": 0, "by": user.label}, daemon=True).start()
+    flash(request, "Nightly check started. It takes a few seconds; refresh to see the result.")
+    return RedirectResponse("/admin/ai#monitor", status_code=303)
+
+
+@router.post("/ai/weekly", dependencies=[Depends(verify_csrf)])
+async def ai_weekly_save(request: Request, user: Person = Depends(require_admin), db: Session = Depends(get_db)):
+    import re as _re
+
+    form = await read_form(request)
+    tm = str(form.get("weekly_time") or "06:30")
+    day = str(form.get("weekly_day") or "6")
+    appsettings.put(db, "weekly_enabled", form.get("weekly_enabled") == "on")
+    appsettings.put(db, "weekly_time", tm if _re.match(r"^([01]\d|2[0-3]):[0-5]\d$", tm) else "06:30")
+    appsettings.put(db, "weekly_day", int(day) if day in {str(i) for i in range(7)} else 6)
+    db.commit()
+    flash(request, "Weekly check settings saved.")
+    return RedirectResponse("/admin/ai#weekly", status_code=303)
+
+
+@router.post("/ai/weekly/run", dependencies=[Depends(verify_csrf)])
+async def ai_weekly_run(request: Request, user: Person = Depends(require_admin)):
+    import threading
+
+    threading.Thread(target=weekly.run, kwargs={"by": user.label}, daemon=True).start()
+    flash(request, "Weekly check started. It takes about a minute; the report is emailed to admins and shown here.")
+    return RedirectResponse("/admin/ai#weekly", status_code=303)
 
 
 @router.post("/ai/ops", dependencies=[Depends(verify_csrf)])

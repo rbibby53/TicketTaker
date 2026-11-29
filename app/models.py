@@ -395,6 +395,20 @@ class AssistantReply(Base):
             return []
 
 
+class MonitorIssue(Base):
+    """A problem the nightly or weekly check found, and the ticket opened for it (app/monitor.py, app/weekly.py)."""
+    __tablename__ = "monitor_issues"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(300), unique=True)
+    scope: Mapped[str] = mapped_column(String(10), default="nightly")  # nightly | weekly: each run only clears its own
+    ticket_id: Mapped[int | None] = mapped_column(ForeignKey("tickets.id", ondelete="SET NULL"))
+    detail: Mapped[str] = mapped_column(Text, default="")
+    first_seen: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    last_seen: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    cleared_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
 class RockyMessage(Base):
     """The admin console conversation with the assistant (Ask Rocky)."""
     __tablename__ = "rocky_messages"
