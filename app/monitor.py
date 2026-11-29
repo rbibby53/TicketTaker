@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from . import appsettings, ops, tickets
 from .config import get_settings
 from .db import SessionLocal
-from .models import Category, Comment, Group, MonitorIssue, Ticket, utcnow
+from .models import STATES, Category, Comment, Group, MonitorIssue, Ticket, utcnow
 
 log = logging.getLogger(__name__)
 CORE_CONTAINERS = {"npmplus", "authentik-server-1", "authentik-worker-1", "authentik-postgresql-1",
@@ -222,6 +222,22 @@ def record(db: Session, problems: list[Problem], when: datetime, scope: str = "n
     return {"opened": opened, "updated": updated, "cleared": cleared, "accepted": accepted}
 
 
+def items_for(db: Session, problems: list[Problem], res: dict) -> list[str]:
+    """One line per problem: its ticket and what happened to it this run (admin page and weekly email)."""
+    out = []
+    for p in problems:
+        i = db.scalar(select(MonitorIssue).where(MonitorIssue.fingerprint == p.fp))
+        t = db.get(Ticket, i.ticket_id) if i and i.ticket_id else None
+        if t is None:
+            out.append(p.title)
+            continue
+        how = ("new ticket" if t.number in res.get("opened", []) else
+               f"ticket {STATES.get(t.state, t.state).lower()} while it was still there, so treated as accepted"
+               if t.number in res.get("accepted", []) else "ticket still open")
+        out.append(f"{t.number} · {p.title} ({how})")
+    return out
+
+
 # ------------------------------------------------------------------ running
 
 
@@ -252,7 +268,8 @@ def run(confirm_after: int = 300, by: str = "schedule") -> dict | None:
                 if i.fingerprint.split(":", 1)[0] in down]
             res = record(db, problems, now, keep=keep)
             summary = {"at": now.isoformat(timespec="seconds"), "by": by, "problems": [p.title for p in problems],
-                       "transient": len(first) - len(problems), "errors": errors, **res}
+                       "items": items_for(db, problems, res), "transient": len(first) - len(problems),
+                       "errors": errors, **res}
             appsettings.put(db, "monitor_last", summary)
             appsettings.put(db, "monitor_last_date", datetime.now(get_settings().tz).date().isoformat())
             db.commit()

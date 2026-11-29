@@ -46,7 +46,7 @@ def bad_deep():
 def test_clean_deep_check_finds_nothing():
     assert weekly.problems_from_deep("GLaDOS", CLEAN_DEEP) == []
     secs = dict(weekly.report_sections("GLaDOS", CLEAN_DEEP, {"ok": True, "findings": ["2 stalled torrents."]}))
-    assert "Disks & backups" in secs and any("2 of 2 drives pass" in x for x in secs["Disks & backups"])
+    assert "Disks & backups" in secs and any("all 2 drives pass" in x for x in secs["Disks & backups"])
     assert any("ca.plg 1 → 2" in x for x in secs["Updates & security"])
     assert "2 stalled torrents." in secs["Media & downloads"]
 
@@ -108,7 +108,8 @@ def test_weekly_run_opens_tickets_once_and_emails_admins(client, dbs, fake_serve
     assert t is not None and t.source == "monitor" and t.priority <= 2
     mails = dbs.scalars(select(OutboxMail).where(OutboxMail.to_addr == "ryan@example.com",
                                                 OutboxMail.subject.like("Weekly check%"))).all()  # plus the usual new-ticket mails
-    assert len(mails) == 1 and "9 problem(s)" in mails[0].subject and "Disks & backups" in mails[0].text
+    assert len(mails) == 1 and mails[0].subject == "Weekly check: 9 problems to look at" and "GLaDOS: Disks & backups" in mails[0].text
+    assert "INC" in mails[0].text and "(new ticket)" in mails[0].text and "/admin/checks#weekly-report" in mails[0].text
 
     # same problems next week: no new tickets, a note on each
     s2 = weekly.run()
@@ -147,6 +148,9 @@ def test_closed_while_present_is_accepted_until_it_grows_or_returns(client, dbs,
     dbs.commit()
     s = weekly.run()  # still 8, ticket closed: accepted, no duplicate
     assert t.number in s["accepted"] and t.number not in s["opened"]
+    subject, lines, sections = weekly.email_parts(s)
+    still = dict(sections)["Still there, accepted"]
+    assert any(x.startswith(t.number) for x in still) and not any(x.startswith(t.number) for x in dict(sections)["To look at"])
     assert len(dbs.scalars(select(Ticket).where(Ticket.title == title8)).all()) == 1
     fake_servers["deep"]["GLaDOS"]["smart"][0]["attributes"]["reallocated"] = 12  # grows: new ticket
     s = weekly.run()
@@ -195,7 +199,7 @@ def test_admin_page_settings_and_report(client, dbs, fake_servers):
     from app import appsettings
 
     login(client)
-    page = client.get("/admin/ai").text
+    page = client.get("/admin/checks").text
     assert 'id="weekly"' in page and "Not run yet." in page
     r = client.post("/admin/ai/weekly", data={"csrf": csrf_of(page), "weekly_enabled": "on", "weekly_day": "5",
                                               "weekly_time": "07:15"}, follow_redirects=False)
@@ -207,8 +211,8 @@ def test_admin_page_settings_and_report(client, dbs, fake_servers):
     assert appsettings.get(dbs, "weekly_day") == 6 and appsettings.get(dbs, "weekly_time") == "06:30"
     assert appsettings.get(dbs, "weekly_enabled") is False
     weekly.run()
-    page = client.get("/admin/ai").text
-    assert "Last weekly report" in page and "Disks &amp; backups" in page and "GLaDOS" in page
+    page = client.get("/admin/checks").text
+    assert "Weekly report" in page and "Disks &amp; backups" in page and "GLaDOS" in page and "(new ticket)" in page
     assert 'style="' not in page
 
 
@@ -252,3 +256,64 @@ def test_nightly_run_keeps_issues_of_a_server_it_cannot_reach(client, dbs, monke
     dbs.expire_all()
     i = dbs.scalar(select(MonitorIssue).where(MonitorIssue.fingerprint == "Wheatley:container:sonarr"))
     assert i.cleared_at is None
+
+
+def test_report_skips_log_noise_and_reads_naturally():
+    r = dict(CLEAN_DEEP, logs={
+        "sonarr": {"total": 900, "top": [{"n": 600, "example": "--- End of inner exception stack trace ---", "id": "x"},
+                                         {"n": 50, "example": "[Error] ImportDecisionMaker: Couldn't import file.", "id": "y"}]},
+        "authentik-server-1": {"total": 40, "top": [{"n": 12, "example": '{"event": "Booting worker", "level": "info"}', "id": "z"}]},
+        "prowlarr": {"total": 1500, "top": [{"n": 1400, "example": '"severity": "error"', "id": "s"}]}})
+    secs = dict(weekly.report_sections("GLaDOS", r, None))
+    logs = secs["Logs & recurring errors"]
+    assert logs == ["sonarr: 50× in 7 days: [Error] ImportDecisionMaker: Couldn't import file."]
+    assert not any(p.fp.startswith("GLaDOS:weekly:log:") for p in weekly.problems_from_deep("GLaDOS", r))  # noise ≠ ticket
+    assert any("no new critical vulnerabilities" in x for x in secs["Updates & security"])
+    assert weekly.plural(1, "problem") == "1 problem" and weekly.plural(3, "library", "libraries") == "3 libraries"
+
+
+def test_monitor_ticket_page_is_for_agents_only(client, dbs, fake_servers):
+    from app.models import Ticket
+
+    weekly.run()
+    login(client)
+    t = dbs.scalar(select(Ticket).where(Ticket.source == "monitor"))
+    page = client.get(f"/tickets/{t.number}").text
+    assert "via the weekly server check" in page and "still detected" in page
+    assert "Requester&#39;s private link" not in page and "Replace link" not in page
+    assert 'value="public"' not in page and 'value="internal" checked' in page
+    assert 'id="rocky"' not in page
+
+
+def test_backfill_skips_monitor_tickets(client, dbs, fake_servers, monkeypatch):
+    from app import appsettings
+    from app.models import TicketTriage
+
+    monkeypatch.setenv("OLLAMA_URL", "http://ollama.test:11434")
+    from app import config
+
+    config.get_settings.cache_clear()
+    weekly.run()
+    login(client)
+    page = client.get("/admin/ai").text
+    client.post("/admin/ai/backfill", data={"csrf": csrf_of(page)})
+    dbs.expire_all()
+    assert dbs.scalar(select(TicketTriage)) is None
+
+
+def test_plain_keeps_punctuation():
+    from app.md import plain
+
+    assert plain("Get on the **Wi-Fi** (or VPN) via [bibby.ui.com](https://bibby.ui.com).") == \
+        "Get on the Wi-Fi (or VPN) via bibby.ui.com."
+    assert plain("## Sign-in\n\n- one_two\n| a | b |\n| --- | --- |") == "Sign-in one_two a b"
+
+
+def test_email_says_nothing_new_when_everything_is_accepted():
+    s = {"problems": ["GLaDOS: x"], "items": ["INC0000009 · GLaDOS: x (ticket resolved while it was still there, so treated as accepted)"],
+         "accepted": ["INC0000009"], "report": [{"server": "GLaDOS", "sections": []}], "opened": [], "errors": []}
+    subject, lines, sections = weekly.email_parts(s)
+    assert subject == "Weekly check: nothing new" and lines[0] == "Nothing new to look at on GLaDOS."
+    assert [t for t, _ in sections] == ["Still there, accepted"]
+    s.update(problems=[], items=[], accepted=[])
+    assert weekly.email_parts(s)[0] == "Weekly check: all clear"

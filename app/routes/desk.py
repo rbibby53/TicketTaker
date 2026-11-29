@@ -206,7 +206,17 @@ def ticket_view(number: str, request: Request, user: Person = Depends(require_ag
     from .. import assistant
 
     rocky = None
-    if triage.enabled(db) or assistant.latest(db, t.id):
+    # Tickets the server checks opened: Rocky is the requester and the rules already set category and priority, so no
+    # reply drafts, no triage panel, no requester link, and notes default to internal.
+    automated = t.source == "monitor"
+    check = None
+    if automated:
+        from ..models import MonitorIssue
+
+        mi = db.scalar(select(MonitorIssue).where(MonitorIssue.ticket_id == t.id))
+        check = {"scope": mi.scope if mi else None, "present": bool(mi and mi.cleared_at is None),
+                 "last_seen": mi.last_seen if mi else None}
+    if not automated and (triage.enabled(db) or assistant.latest(db, t.id)):
         r = assistant.latest(db, t.id)
         use = int_or_none(request.query_params.get("use_draft"))
         if r is not None and use == r.id and r.status == "done" and r.decision == "":
@@ -216,7 +226,7 @@ def ticket_view(number: str, request: Request, user: Person = Depends(require_ag
                  "prefill": r.body if (r is not None and use == r.id) else "",
                  "cited": [e for e in (r.evidence if r else []) if e["id"] in (r.cited if r else [])],
                  "other": [e for e in (r.evidence if r else []) if e["id"] not in (r.cited if r else [])]}
-    ai = {"enabled": triage.enabled(db), "tri": t.triage,
+    ai = {"enabled": triage.enabled(db) and not automated, "tri": None if automated else t.triage,
           "preview": triage.preview(db, t, t.triage) if t.triage and t.triage.status == "done" else None}
     from .. import ops
 
@@ -241,7 +251,8 @@ def ticket_view(number: str, request: Request, user: Person = Depends(require_ag
                                         and x.payload.get("journal") == r.result.get("journal") for x in runs)]}
     return render(request, "ticket.html", {"t": t, "slas": slas, "timeline": timeline, "suggestions": suggestions,
                                            "others": others, **_form_lists(db), "ai": ai, "ops": opsx, "rocky": rocky,
-                                           "requester_link": tickets.requester_link(t)})
+                                           "requester_link": tickets.requester_link(t), "automated": automated,
+                                           "check": check})
 
 
 @router.post("/tickets/{number}/update", dependencies=[Depends(verify_csrf)])

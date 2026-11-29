@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Server checks{% endblock %}
+{% macro lastrun(last, at, split, what) %}
+  {% if last %}
+  <p class="mb0"><strong>Last run</strong> {{ at | local }} · {{ "scheduled" if last.by == "schedule" else "started by " ~ last.by }}</p>
+  {% set todo, accepted = split %}
+  {% if todo %}
+  <p class="mt-s mb0">{{ todo | length }} problem{{ "s" if todo | length != 1 }} to look at:</p>
+  <ul class="plain report">{% for i in todo %}<li>{{ i }}</li>{% endfor %}</ul>
+  {% else %}
+  <p class="mt-s mb0">Nothing new to look at.</p>
+  {% endif %}
+  {% if accepted %}<p class="mt-s mb0 muted">Still there but accepted (ticket closed while present):</p>
+  <ul class="plain report muted">{% for i in accepted %}<li>{{ i }}</li>{% endfor %}</ul>{% endif %}
+  {% if last.transient %}<p class="mt-s mb0 muted">{{ last.transient }} more went away when checked again, so no ticket.</p>{% endif %}
+  {% if last.cleared %}<p class="mt-s mb0 muted">No longer detected, so worth closing if fixed: {{ last.cleared | join(", ") }}.</p>{% endif %}
+  {% for e in last.errors or [] %}<p class="mt-s mb0 err">Couldn't check {{ e }}</p>{% endfor %}
+  {% else %}<p class="muted mb0">Not run yet. {{ what }}</p>{% endif %}
+{% endmacro %}
+{% block content %}
+<div class="pagehead"><div><h1>Administration</h1></div></div>
+{% include "admin/_nav.html" %}
+
+{% if not ops %}
+<div class="notice info"><p>Server checks need the ops helper. Set <code>OPS_TARGETS</code> (and mount its SSH key at <code>/ops</code>), then restart. See the README.</p></div>
+{% else %}
+<p class="muted">{{ bot }} checks the servers on a schedule and opens a ticket for each real problem, routed and prioritised by fixed rules (no AI). A problem keeps one ticket: later runs add a note while it's still there and another when it's gone. Closing a ticket while the problem is still there means you accept it, so no new ticket opens until it goes away and comes back.</p>
+
+<section class="panel" id="ops">
+  <div class="hd"><h2>Servers</h2><span class="muted">Reached through the ops helper, which only knows a fixed list of actions</span></div>
+  <div class="bd flush tablewrap">
+    <table class="list">
+      <thead><tr><th>Server</th><th>Helper</th><th>Sites it can edit</th></tr></thead>
+      <tbody>
+      {% for tg, p in ops.ping.items() %}
+      <tr><td class="title">{{ tg }}</td>
+        <td class="nowrap">{% if p.ok %}<span class="badge st-active">Answering</span>{% else %}<span class="badge st-on_hold">Not reachable</span> <span class="meta">{{ p.error }}</span>{% endif %}</td>
+        <td class="meta">{{ ops.sites.get(tg, []) | join(", ") or "None" }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <form class="ft actions" method="post" action="/admin/ai/ops" id="ops-auto">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="check mb0"><input type="checkbox" name="ops_auto_checks" {% if ops.auto %}checked{% endif %}> When someone reports a Plex problem, run the read-only Plex check on each server on its own and add the result to the ticket</label>
+    <button class="btn small" type="submit">Save</button>
+  </form>
+</section>
+
+<section class="panel" id="monitor">
+  <div class="hd"><h2>Nightly check</h2></div>
+  <form class="bd" method="post" action="/admin/ai/monitor">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <p class="muted mt0">Looks for problems that need attention today. Anything it finds is checked again five minutes later, so a container caught mid-restart doesn't become a ticket.</p>
+    <div class="row">
+      <div class="field"><label class="check mb0"><input type="checkbox" name="monitor_enabled" {% if mon.enabled %}checked{% endif %}> Run every night at</label>
+        <input class="w-auto" type="time" name="monitor_time" value="{{ mon.time }}" aria-label="Nightly check time"></div>
+      <fieldset><legend>Open tickets for</legend><div class="choices">
+        {% for k, v in [("server", "Server health: array, disks, temperatures, free space"), ("containers", "Containers that stopped or are unhealthy, and Plex"), ("sites", "Websites: bursts of server errors, and missing pages visitors keep asking for")] %}
+        <label class="check"><input type="checkbox" name="monitor_checks" value="{{ k }}" {% if k in (mon.checks or []) %}checked{% endif %}> {{ v }}</label>{% endfor %}
+      </div></fieldset>
+    </div>
+    <div class="field"><label for="mon-ignore">Containers you stop on purpose <span class="optional">comma-separated</span></label>
+      <input type="text" id="mon-ignore" name="monitor_ignore" value="{{ mon.ignore or '' }}" placeholder="e.g. krusader">
+      <div class="help">These never get a ticket for being stopped.</div></div>
+    <div class="actions"><button class="btn primary" type="submit">Save</button></div>
+  </form>
+  <div class="ft">
+    {{ lastrun(mon.last, mon_at, mon_split, "It runs at the time above.") }}
+    <form method="post" action="/admin/ai/monitor/run" class="mt-s"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small" type="submit">Run the nightly check now</button></form>
+  </div>
+</section>
+
+<section class="panel" id="weekly">
+  <div class="hd"><h2>Weekly deep check</h2></div>
+  <form class="bd" method="post" action="/admin/ai/weekly">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <p class="muted mt0">Looks further: drive health (SMART), parity, backups, recurring log errors, updates, the security scan, certificates, CrowdSec, Sonarr/Radarr/Lidarr/Prowlarr health, Plex library scans and download queues. Failing drives, stale backups, new critical vulnerabilities, certificates that aren't renewing and the like open a ticket. Everything else goes in the report, which is emailed to every admin.</p>
+    <div class="row">
+      <div class="field"><label class="check mb0"><input type="checkbox" name="weekly_enabled" {% if wk.enabled %}checked{% endif %}> Run every</label>
+        <div class="actions">
+        <select class="w-auto" name="weekly_day" aria-label="Weekly check day">{% for d in DAYS %}<option value="{{ loop.index0 }}" {% if loop.index0 == (wk.day if wk.day is not none else 6) %}selected{% endif %}>{{ d }}</option>{% endfor %}</select>
+        <input class="w-auto" type="time" name="weekly_time" value="{{ wk.time }}" aria-label="Weekly check time"></div></div>
+    </div>
+    <div class="actions"><button class="btn primary" type="submit">Save</button></div>
+  </form>
+  <div class="ft">
+    {{ lastrun(wk.last, wk_at, wk_split, "It runs on the day and time above.") }}
+    <form method="post" action="/admin/ai/weekly/run" class="mt-s"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small" type="submit">Run the weekly check now</button></form>
+  </div>
+</section>
+
+{% if wk.last and wk.last.report %}
+<details class="panel" id="weekly-report" open>
+  <summary class="hd"><h2>Weekly report</h2></summary>
+  <div class="bd">
+    {% for srv in wk.last.report %}
+    <h3 class="{{ 'mt-l' if not loop.first }}">{{ srv.server }}</h3>
+    {% if srv.error %}<p class="err">Couldn't check: {{ srv.error }}</p>{% endif %}
+    {% for sec in srv.sections %}
+    <p class="mt-s mb0"><strong>{{ sec.title }}</strong></p>
+    <ul class="plain report">{% for line in sec.lines %}<li>{{ line }}</li>{% endfor %}</ul>
+    {% endfor %}
+    {% endfor %}
+  </div>
+</details>
+{% endif %}
+{% endif %}
+{% endblock %}

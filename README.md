@@ -30,7 +30,7 @@ with or without an account; agents work tickets against SLAs and track projects 
 **AI triage (optional, runs locally)**
 - A small model on your own [Ollama](https://ollama.com) server suggests the category, assignment group,
   impact and urgency of every new portal/public ticket, with a one-line reason. Agents apply or dismiss it
-  on the ticket; or Admin → AI triage → "Apply automatically" applies it to tickets nobody has touched yet
+  on the ticket; or Admin → AI assistant → "Apply automatically" applies it to tickets nobody has touched yet
   (the new-ticket email to agents then waits for the result, at most 3 minutes, so it reaches the right group).
 - The ticket text is treated as untrusted: the model can only pick from your own lists (enforced by a JSON
   schema while it generates and validated again), never sends email or changes state on its own, and is told
@@ -42,7 +42,7 @@ with or without an account; agents work tickets against SLAs and track projects 
   (15/16 fully right, ~1 s per ticket on a Quadro RTX 4000, ~3.7 GB of VRAM).
 
 **Assistant (optional, same local model)**
-- A named assistant ("Rocky" by default; Admin → AI triage) answers new tickets on its own when a *public*
+- A named assistant ("Rocky" by default; Admin → AI assistant) answers new tickets on its own when a *public*
   knowledge-base article clearly covers the question: a short reply that links the article, always marked as
   automated, with a "This solved it" button for the requester. It never closes or changes a ticket by itself, and
   stays quiet once a person has replied.
@@ -73,10 +73,10 @@ with or without an account; agents work tickets against SLAs and track projects 
 - A weekly deep check (default Sunday 06:30) also looks at SMART data (never spinning up sleeping disks), parity
   age and errors, backup ages, the most frequent error in each container's logs, plugin and OS updates, the
   security scan, certificates, CrowdSec, the *arr health checks, Plex library scans and download queues. Problems
-  open tickets the same way. A report covering everything is emailed to every admin and kept under Admin → AI triage.
+  open tickets the same way. A report covering everything is emailed to every admin and kept under Admin → Server checks.
 - Closing a ticket while the problem is still there means "accepted": no new ticket until the problem goes away
   and comes back. Counters that only grow (reallocated sectors, CRC errors) open a new ticket when the number rises.
-  A server that can't be reached doesn't clear its open tickets. Times, checks and ignored containers are set in Admin → AI triage.
+  A server that can't be reached doesn't clear its open tickets. Times, checks and ignored containers are set in Admin → Server checks. Tickets opened by the checks skip AI triage and reply drafts (the rules already set category and priority, and the requester is Rocky).
 
 **Troubleshooting actions (optional)**
 - With `OPS_TARGETS` set, agents get a Troubleshooting panel on each ticket: check, restart or update Plex on
@@ -167,7 +167,7 @@ address sees their earlier tickets.
 | `PUBLIC_RATE_PER_HOUR` / `_PER_DAY` | 5 / 20 | Public submissions per IP |
 | `BACKUP_HOUR` / `BACKUP_KEEP` | 3 / 14 | Nightly SQLite backup to `/data/backups` |
 | `OLLAMA_URL` | empty | e.g. `http://ollama:11434`; empty = AI triage off |
-| `OLLAMA_MODEL` | `qwen3.5:4b` | Admin → AI triage can download it |
+| `OLLAMA_MODEL` | `qwen3.5:4b` | Admin → AI assistant can download it |
 | `OLLAMA_KEEP_ALIVE` | `5m` | Unload the model after this much idle time |
 | `AI_YIELD_GPU` | false | Wait (and unload) while the GPU's video engines are busy. Needs the NVIDIA runtime with the `utility` capability in the TicketTaker container |
 | `OPS_TARGETS` | empty | `Name=user@host,…`; empty = troubleshooting off. Key and pinned host keys in `/ops` (`OPS_KEY`, `OPS_KNOWN_HOSTS`) |

@@ -10,7 +10,7 @@
     {% if r.ok is sameas false %}<p class="err mb0">{{ r.error }}</p>{% endif %}
     {% if r.findings %}<ul class="plain">{% for f in r.findings %}<li>{{ f }}</li>{% endfor %}</ul>{% endif %}
     {% if r.problems %}<ul class="plain">{% for f in r.problems %}<li>{{ f }}</li>{% endfor %}</ul>{% elif r.containers and not r.findings %}<p class="meta mb0">{{ r.containers | length }} containers, all running and healthy.</p>{% endif %}
-    {% if r.container %}<p class="meta mb0">{{ r.container.name }}: {{ r.container.state }}{% if r.container.health %} ({{ r.container.health }}){% endif %} · {{ r.container.restarts }} restart(s) · started {{ r.container.started }} · {{ r.log_issue_count }} log warning/error line(s) in the {{ r.window }}</p>{% endif %}
+    {% if r.container is mapping %}<p class="meta mb0">{{ r.container.name }}: {{ r.container.state }}{% if r.container.health %} ({{ r.container.health }}){% endif %} · {{ r.container.restarts }} restart(s) · started {{ r.container.started }} · {{ r.log_issue_count }} log warning/error line(s) in the {{ r.window }}</p>{% endif %}
     {% if r.links %}<ul class="plain">{% for l in r.links %}<li><a href="{{ l.url }}">{{ l.title }}</a></li>{% endfor %}</ul>{% endif %}
     {% if r.log_issues or r.top_4xx or r.recent_5xx or r.stuck or r.errors or r.disks %}
     <details><summary class="meta">Details</summary><pre class="ev">{{ r | tojson(indent=1) }}</pre></details>

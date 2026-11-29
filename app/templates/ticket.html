@@ -8,7 +8,7 @@
     <div class="tickethead"><span class="num">{{ t.number }}</span><span class="tag">{{ KINDS[t.kind] }}</span>{{ state(t.state) }}{{ prio(t.priority) }}
       {% for v in slas %}{% if v.status in ("breached", "at_risk") and v.sla.stage != "achieved" %}{{ slaflag(v.status) }}{% endif %}{% endfor %}</div>
     <h1>{{ t.title }}</h1>
-    <div class="sub">Opened {{ t.created_at | local }} by {{ t.opened_by.label if t.opened_by else t.requester.label }} via {{ {"public": "public form", "portal": "portal", "agent": "agent", "monitor": "the nightly or weekly server check"}.get(t.source, t.source) }}</div>
+    <div class="sub">Opened {{ t.created_at | local }} by {{ t.opened_by.label if t.opened_by else t.requester.label }} via {% if automated %}{{ "the " ~ check.scope ~ " server check" if check and check.scope else "the server checks" }}{% if check %} · {% if check.present %}still detected, last on {{ check.last_seen | local("%b %-d") }}{% else %}no longer detected{% endif %}{% endif %}{% else %}{{ {"public": "public form", "portal": "portal", "agent": "agent"}.get(t.source, t.source) }}{% endif %}</div>
   </div>
   <div class="actions">
     {% if t.assignee_id != user.id and t.is_open %}
@@ -135,7 +135,7 @@
     {% endif %}
 
     <section class="panel" id="reply">
-      <div class="hd"><h2>Activity</h2><span class="muted">Comments are emailed to the requester. Work notes stay internal.</span></div>
+      <div class="hd"><h2>Activity</h2><span class="muted">{% if automated %}Notes here stay internal; nobody is emailed.{% else %}Comments are emailed to the requester. Work notes stay internal.{% endif %}</span></div>
       <ol class="timeline">
         {% for kind, when, item in timeline %}
           {% if kind == "comment" %}
@@ -154,8 +154,9 @@
       <form class="composer" method="post" action="/tickets/{{ t.number }}/comment" enctype="multipart/form-data">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <div class="seg2" role="radiogroup" aria-label="Visibility">
-          <input type="radio" id="vis-public" name="visibility" value="public" checked><label for="vis-public">Comment to requester</label>
-          <input type="radio" id="vis-internal" name="visibility" value="internal"><label for="vis-internal">Work note (internal)</label>
+          {% if automated %}<input type="radio" id="vis-internal" name="visibility" value="internal" checked><label for="vis-internal">Work note</label>
+          {% else %}<input type="radio" id="vis-public" name="visibility" value="public" checked><label for="vis-public">Comment to requester</label>
+          <input type="radio" id="vis-internal" name="visibility" value="internal"><label for="vis-internal">Work note (internal)</label>{% endif %}
         </div>
         <div class="field"><label class="sr-only" for="body">Message</label><textarea id="body" name="body" maxlength="50000" placeholder="Markdown supported">{{ rocky.prefill if rocky else "" }}</textarea></div>
         {{ uploader("cfiles") }}
@@ -338,6 +339,9 @@
     <section class="panel">
       <div class="hd"><h2>Requester</h2></div>
       <div class="bd">
+        {% if automated %}
+        <p class="mb0"><strong>{{ t.requester.label }}</strong>, the automated server checks. Nobody is emailed about comments here; use work notes, and close the ticket when it's fixed or accepted.</p>
+        {% else %}
         <p class="mb-s"><strong>{{ t.requester.label }}</strong>{% if t.requester.email %}<br><a href="mailto:{{ t.requester.email }}">{{ t.requester.email }}</a>{% endif %}
           {% if not t.requester.sub %}<br><span class="muted">No account (public form)</span>{% endif %}</p>
         <div class="field mb0"><label for="rlink">Requester's private link</label>
@@ -345,6 +349,7 @@
         <form method="post" action="/tickets/{{ t.number }}/link" class="mt-s">
           <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn link" type="submit" data-confirm="Replace the link? The old one stops working and the requester is emailed the new one.">Replace link and email it</button>
         </form>
+        {% endif %}
       </div>
       {% if others %}
       <ul class="linklist">

@@ -510,6 +510,8 @@ input.w-auto, select.w-auto { width: auto; max-width: 100%; }
 .res { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 .res-hd { font-size: 13px; margin-bottom: 2px; }
 ul.plain { margin: 4px 0; padding-left: 18px; font-size: 13.5px; }
+ul.report li { overflow-wrap: anywhere; } /* long file paths in check results */
+.mt0 { margin-top: 0; }
 .askrow { display: flex; gap: 8px; }
 .askrow input { flex: 1; }
 .quickbar .bd { padding: 10px 16px; }

@@ -311,22 +311,13 @@ def ai_page(request: Request, user: Person = Depends(require_admin), db: Session
     pending = db.scalar(select(func.count()).select_from(TicketTriage).where(TicketTriage.status == "pending")) or 0
     done = sum(counts.values())
     times = sorted(r.duration_ms for r in rows if r.duration_ms)
-    from .. import ops
-
-    opsx = None
-    if ops.enabled():
-        site_map = ops.sites(refresh=True)
-        opsx = {"ping": ops.ping_all(), "auto": appsettings.get(db, "ops_auto_checks"),
-                "sites": {tg: sorted(k for k, v in site_map.items() if v["target"] == tg) for tg in ops.targets()}}
     from ..models import AssistantReply
 
     asst = {"name": appsettings.get(db, "assistant_name"), "answers": appsettings.get(db, "assistant_answers"),
             "drafts": appsettings.get(db, "assistant_drafts"),
             "counts": dict(db.execute(select(AssistantReply.decision, func.count()).where(AssistantReply.status == "done")
                                       .group_by(AssistantReply.decision)).all())}
-    mon = {k: appsettings.get(db, f"monitor_{k}") for k in ("enabled", "time", "checks", "ignore", "last")}
-    wk = {k: appsettings.get(db, f"weekly_{k}") for k in ("enabled", "day", "time", "last")}
-    return render(request, "admin/ai.html", {"ops": opsx, "asst": asst, "mon": mon, "wk": wk, "DAYS": weekly.DAYS,
+    return render(request, "admin/ai.html", {"asst": asst,
         "mode": triage.mode(db), "saved_mode": appsettings.get(db, "ai_mode"), "status": status, "rows": rows,
         "counts": counts, "done": done, "pending": pending, "pull": _pull_state, "busy": triage.gpu_busy(),
         "median_ms": times[len(times) // 2] if times else None, "s": get_settings(),
@@ -360,6 +351,34 @@ async def ai_assistant_save(request: Request, user: Person = Depends(require_adm
     return RedirectResponse("/admin/ai#assistant", status_code=303)
 
 
+@router.get("/checks")
+def checks_page(request: Request, user: Person = Depends(require_admin), db: Session = Depends(get_db)):
+    """Rocky's nightly and weekly server checks, and the servers they run on (split from the AI page, 2026-11-29)."""
+    from datetime import datetime as _dt
+
+    from .. import assistant, ops
+
+    opsx = None
+    if ops.enabled():
+        site_map = ops.sites(refresh=True)
+        opsx = {"ping": ops.ping_all(), "auto": appsettings.get(db, "ops_auto_checks"),
+                "sites": {tg: sorted(k for k, v in site_map.items() if v["target"] == tg) for tg in ops.targets()}}
+    mon = {k: appsettings.get(db, f"monitor_{k}") for k in ("enabled", "time", "checks", "ignore", "last")}
+    wk = {k: appsettings.get(db, f"weekly_{k}") for k in ("enabled", "day", "time", "last")}
+
+    def at(last):  # summaries store naive UTC ISO times; the `local` filter shows them in the app's time zone
+        try:
+            return _dt.fromisoformat(last["at"]) if last else None
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    return render(request, "admin/checks.html", {"ops": opsx, "mon": mon, "wk": wk, "DAYS": weekly.DAYS,
+                                                 "mon_at": at(mon["last"]), "wk_at": at(wk["last"]),
+                                                 "mon_split": weekly.split_items(mon["last"] or {}),
+                                                 "wk_split": weekly.split_items(wk["last"] or {}),
+                                                 "bot": assistant.name(db)})
+
+
 @router.post("/ai/monitor", dependencies=[Depends(verify_csrf)])
 async def ai_monitor_save(request: Request, user: Person = Depends(require_admin), db: Session = Depends(get_db)):
     import re as _re
@@ -373,7 +392,7 @@ async def ai_monitor_save(request: Request, user: Person = Depends(require_admin
                                                     if _re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$", x.strip()))[:1000])
     db.commit()
     flash(request, "Nightly check settings saved.")
-    return RedirectResponse("/admin/ai#monitor", status_code=303)
+    return RedirectResponse("/admin/checks#monitor", status_code=303)
 
 
 @router.post("/ai/monitor/run", dependencies=[Depends(verify_csrf)])
@@ -384,7 +403,7 @@ async def ai_monitor_run(request: Request, user: Person = Depends(require_admin)
 
     threading.Thread(target=monitor.run, kwargs={"confirm_after": 0, "by": user.label}, daemon=True).start()
     flash(request, "Nightly check started. It takes a few seconds; refresh to see the result.")
-    return RedirectResponse("/admin/ai#monitor", status_code=303)
+    return RedirectResponse("/admin/checks#monitor", status_code=303)
 
 
 @router.post("/ai/weekly", dependencies=[Depends(verify_csrf)])
@@ -399,7 +418,7 @@ async def ai_weekly_save(request: Request, user: Person = Depends(require_admin)
     appsettings.put(db, "weekly_day", int(day) if day in {str(i) for i in range(7)} else 6)
     db.commit()
     flash(request, "Weekly check settings saved.")
-    return RedirectResponse("/admin/ai#weekly", status_code=303)
+    return RedirectResponse("/admin/checks#weekly", status_code=303)
 
 
 @router.post("/ai/weekly/run", dependencies=[Depends(verify_csrf)])
@@ -408,7 +427,7 @@ async def ai_weekly_run(request: Request, user: Person = Depends(require_admin))
 
     threading.Thread(target=weekly.run, kwargs={"by": user.label}, daemon=True).start()
     flash(request, "Weekly check started. It takes about a minute; the report is emailed to admins and shown here.")
-    return RedirectResponse("/admin/ai#weekly", status_code=303)
+    return RedirectResponse("/admin/checks#weekly", status_code=303)
 
 
 @router.post("/ai/ops", dependencies=[Depends(verify_csrf)])
@@ -417,7 +436,7 @@ async def ai_ops_save(request: Request, user: Person = Depends(require_admin), d
     appsettings.put(db, "ops_auto_checks", form.get("ops_auto_checks") == "on")
     db.commit()
     flash(request, "Saved.")
-    return RedirectResponse("/admin/ai#ops", status_code=303)
+    return RedirectResponse("/admin/checks#ops", status_code=303)
 
 
 @router.post("/ai/test", dependencies=[Depends(verify_csrf)])
@@ -468,7 +487,8 @@ async def ai_backfill(request: Request, user: Person = Depends(require_admin), d
     if not triage.enabled(db):
         raise HTTPException(400, "AI triage is off.")
     have = select(TicketTriage.ticket_id)
-    rows = db.scalars(select(Ticket).where(Ticket.state.in_(OPEN_STATES), Ticket.id.not_in(have))).all()
+    rows = db.scalars(select(Ticket).where(Ticket.state.in_(OPEN_STATES), Ticket.id.not_in(have),
+                                       Ticket.source != "monitor")).all()  # the checks set those by fixed rules
     for t in rows:
         triage.enqueue(db, t)
     db.commit()
