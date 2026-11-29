@@ -35,6 +35,7 @@ ACTIONS = {
     "site-preview": ("Preview a site edit", False, 60),
     "site-apply": ("Apply a site edit", True, 90),
     "site-revert": ("Undo a site edit", True, 90),
+    "site-errors": ("Website error logs", False, 60),
 }
 _pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="ops")
 _sites_cache: dict = {"at": 0.0, "sites": {}}
