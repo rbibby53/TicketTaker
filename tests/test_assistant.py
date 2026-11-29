@@ -175,3 +175,40 @@ def test_off_without_model(client, anon, dbs):
     submit_public(anon)
     assert not assistant.enabled(dbs)
     assert dbs.scalar(select(AssistantReply)) is None
+
+
+def test_draft_cites_site_error_logs(client, anon, dbs, llm, monkeypatch):
+    """The real ops.call allowlist must let site-errors through (it once didn't)."""
+    from app import config, ops
+
+    monkeypatch.setenv("OPS_TARGETS", "GLaDOS=root@10.10.5.10")
+    config.get_settings.cache_clear()
+    calls = []
+
+    def fake_run(cmd, **kw):
+        import subprocess
+
+        verb = cmd[cmd.index("root@10.10.5.10") + 1]
+        calls.append(verb)
+        out = {"site-list": {"ok": True, "sites": [{"name": "woolheater", "domains": ["woolheater.us"],
+                                                    "folder": "w/site", "description": "Wedding website"}]},
+               "site-errors": {"ok": True, "findings": ["2 server error(s) (5xx) in the last 24 h."],
+                               "status": {"5xx": 2}, "top_4xx": ["2× 404 /sitemap.xml"],
+                               "recent_5xx": ["28/Nov/2026:10:00 POST /rsvp → 502"], "error_log": []}}
+        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(out.get(verb, {"ok": False})), stderr="")
+
+    monkeypatch.setattr(ops.subprocess, "run", fake_run)
+    ops._sites_cache.update(at=0.0, sites={})
+    appsettings.put(dbs, "assistant_answers", False)
+    dbs.commit()
+    login(client)
+    submit_public(anon, title="RSVP form broken", description="The RSVP page gives an error.")
+    t = dbs.scalar(select(Ticket))
+    triage.process_pending(dbs)
+    t.triage.site = "woolheater.us"
+    dbs.commit()
+    while assistant.process_pending(dbs):
+        pass
+    r = assistant.latest(dbs, t.id)
+    site = [e for e in r.evidence if e["type"] == "site"]
+    assert "site-errors" in calls and site and "POST /rsvp → 502" in site[0]["detail"]
