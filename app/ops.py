@@ -143,7 +143,7 @@ def _execute(run_id: int) -> None:
             res = call(run.target, run.action, p.get("journal", ""))
         else:
             site = p.get("site", "")
-            body = {k: v for k, v in p.items() if k in ("file", "find", "replace", "sha", "text")}
+            body = {k: v for k, v in p.items() if k in ("file", "find", "replace", "sha", "text", "all")}
             if run.action == "site-apply":
                 body["ref"] = ref
             res = call(run.target, run.action, site, b64(body))

@@ -13,9 +13,10 @@
 //   plex-update [TICKET]                     run plex-beta-update.sh (its own idle check, snapshot and rollback)
 //   site-list                                sites from sites.conf (name|domains|folder under the web root|description)
 //   site-find SITE B64TEXT                   files in the site containing the text
-//   site-preview SITE B64{file,find,replace} unified diff of a single exact replacement (nothing written)
-//   site-apply SITE B64{file,find,replace,sha,ref}   do it: journal copy, atomic write, lint, site-git commit
+//   site-preview SITE B64{file,find,replace[,all]}  unified diff of the replacement (nothing written); all = every occurrence in that one file
+//   site-apply SITE B64{file,find,replace,sha,ref[,all]}   do it: journal copy, atomic write, lint, site-git commit
 //   site-revert JOURNAL_ID                   undo an apply if the file hasn't changed since
+//   site-errors SITE                         read-only: last 24 h of NPMplus access/error log for the site (no client IPs)
 // Logs to syslog (tag tt-ops). Same file on every server; only sites.conf differs. Source: rbibby53/TicketTaker ops/.
 declare(strict_types=1);
 
@@ -36,6 +37,8 @@ define('JOURNAL_DIR', (LOCAL && getenv('TT_OPS_JOURNAL')) ? (string)getenv('TT_O
 const EDIT_EXT = ['html', 'htm', 'php', 'json', 'md', 'txt'];
 const SKIP_DIRS = ['node_modules', 'vendor', 'history', '_private', 'backups', 'backup', '.git', 'uploads', 'cache'];
 const MAX_FILE = 2_000_000;
+// requests from vulnerability scanners: excluded from a site's error report
+const PROBE = '#(wp-|wordpress|xmlrpc|\.env|\.git|phpmyadmin|cgi-bin|/\.well-known/(?!acme)|\.aws|/vendor/|/actuator|/boaform|\.sql|\.bak|/admin\.php|/config\.)#i';
 
 umask(022);
 openlog('tt-ops', 0, LOG_USER);
@@ -304,7 +307,10 @@ function plan(array $s, array $p): array
     if ($find === $replace) fail('Nothing would change.');
     $old = (string)file_get_contents($path);
     $n = substr_count($old, $find);
-    if ($n !== 1) fail($n === 0 ? 'That text is not in the file (it may have changed).' : "That text appears $n times; make it more specific.");
+    $all = !empty($p['all']);  // "every place in this file" (still one file, still shown as a diff first)
+    if ($n === 0) fail('That text is not in the file (it may have changed).');
+    if ($n > 1 && !$all) fail("That text appears $n times in this file; choose \"every place in this file\" or make it more specific.");
+    if ($n > 50) fail("That text appears $n times; too many for a small edit.");
     $new = str_replace($find, $replace, $old);
     $tmp = tempnam(sys_get_temp_dir(), 'tt');
     file_put_contents($tmp, $new);
@@ -318,7 +324,8 @@ function site_preview(string $name, string $b64): never
 {
     $s = site($name);
     [$path, $rel, $old, , $diff] = plan($s, b64json($b64));
-    out(['ok' => true, 'site' => $name, 'file' => $rel, 'sha' => hash('sha256', $old), 'diff' => mb_substr($diff, 0, 20000)]);
+    out(['ok' => true, 'site' => $name, 'file' => $rel, 'sha' => hash('sha256', $old), 'count' => substr_count($old, (string)(b64json($b64)['find'] ?? '')),
+         'diff' => mb_substr($diff, 0, 20000)]);
 }
 
 function lint(string $path, string $content): ?string
@@ -388,6 +395,68 @@ function site_apply(string $name, string $b64): never
     out(['ok' => true, 'site' => $name, 'file' => $rel, 'journal' => $id, 'git' => $git, 'diff' => mb_substr($diff, 0, 20000)]);
 }
 
+function tail_lines(string $file, int $bytes): array
+{
+    $size = @filesize($file);
+    if (!$size) return [];
+    $h = @fopen($file, 'r');
+    if (!$h) return [];
+    fseek($h, max(0, $size - $bytes));
+    $lines = explode("\n", (string)stream_get_contents($h));
+    fclose($h);
+    if ($size > $bytes) array_shift($lines);  // first line is probably cut
+    return $lines;
+}
+
+function site_errors(string $name): never
+{
+    // Read-only: the last 24 h of NPMplus's logs for this site's domains. Client IPs are not returned.
+    $s = site($name);
+    $logs = '/mnt/cache/appdata/npmplus/data/nginx/logs';
+    $domains = array_map('strtolower', $s['domains']);
+    $since = time() - 86400;
+    $status = ['2xx' => 0, '3xx' => 0, '4xx' => 0, '5xx' => 0];
+    $paths4 = [];
+    $last5 = [];
+    $probes = 0;
+    foreach (tail_lines("$logs/access.log", 12_000_000) as $l) {
+        if (!preg_match('#^\[([^\]]+)\] (\S+) \S+ \S+ "([A-Z]+) (\S+)[^"]*" (\d{3})#', $l, $m)) continue;
+        if (!in_array(strtolower($m[2]), $domains, true)) continue;
+        $ts = strtotime(str_replace('/', ' ', preg_replace('#^(\d+)/(\w+)/(\d+):#', '$1 $2 $3 ', $m[1])));
+        if ($ts !== false && $ts < $since) continue;
+        $code = (int)$m[5];
+        $status[intdiv($code, 100) . 'xx'] = ($status[intdiv($code, 100) . 'xx'] ?? 0) + 1;
+        $path = mb_substr(strtok($m[4], '?'), 0, 160);
+        // bot scanners (WordPress, .env, .git, …) and deliberate blocks are noise, not site problems
+        if ($code === 403 || $code === 444 || preg_match(PROBE, $path)) { $probes++; continue; }
+        if ($code >= 400 && $code < 500) $paths4["$code $path"] = ($paths4["$code $path"] ?? 0) + 1;
+        if ($code >= 500) $last5[] = "{$m[1]} {$m[3]} $path → $code";
+    }
+    arsort($paths4);
+    $errs = [];
+    foreach (tail_lines("$logs/error.log", 4_000_000) as $l) {
+        if (!preg_match('#\[(error|crit|alert|emerg|warn)\]#', $l)) continue;
+        if (stripos($l, 'crowdsec') !== false || stripos($l, 'forbidden by rule') !== false) continue;  // blocked bots
+        $hit = false;
+        foreach ($domains as $d) if (stripos($l, 'host: "' . $d . '"') !== false || stripos($l, "server: $d,") !== false) $hit = true;
+        if (!$hit) continue;
+        $ts = strtotime(substr($l, 0, 19));
+        if ($ts !== false && $ts < $since) continue;
+        $l = preg_replace(['/\b\d{1,3}(\.\d{1,3}){3}\b/', '/\b[0-9a-f]{1,4}(:[0-9a-f]{0,4}){2,7}\b/i'], '…', $l);  // no IPs
+        $errs[] = mb_substr(preg_replace('/^\S+ \S+ \[(\w+)\] \d+#\d+: \*\d+ /', '$1: ', $l), 0, 300);
+    }
+    $top4 = [];
+    foreach (array_slice($paths4, 0, 8, true) as $k => $n) $top4[] = "{$n}× {$k}";
+    $findings = [];
+    if ($status['5xx']) $findings[] = "{$status['5xx']} server error(s) (5xx) in the last 24 h.";
+    if ($errs) $findings[] = count($errs) . " nginx error log line(s) for this site in the last 24 h.";
+    if ($paths4) $findings[] = array_sum($paths4) . " not-found / client error(s), excluding bot probes.";
+    if (!$findings) $findings[] = 'No errors for this site in the last 24 h (bot probes excluded).';
+    out(['ok' => true, 'site' => $name, 'domains' => $domains, 'window' => 'last 24 h', 'status' => $status,
+         'blocked_probes' => $probes, 'top_4xx' => $top4, 'recent_5xx' => array_slice($last5, -8),
+         'error_log' => array_slice($errs, -8), 'findings' => $findings]);
+}
+
 function site_revert(string $id): never
 {
     if (!preg_match('/^\d{8}-\d{6}-[0-9a-f]{6}$/', $id)) fail('Bad undo id.');
@@ -429,5 +498,6 @@ match ($verb) {
     'site-preview' => ($a1 && $a2) ? site_preview($a1, $a2) : fail('Usage: site-preview SITE B64'),
     'site-apply' => ($a1 && $a2) ? site_apply($a1, $a2) : fail('Usage: site-apply SITE B64'),
     'site-revert' => $a1 ? site_revert($a1) : fail('Usage: site-revert ID'),
+    'site-errors' => $a1 ? site_errors($a1) : fail('Usage: site-errors SITE'),
     default => fail('Unknown action.'),
 };

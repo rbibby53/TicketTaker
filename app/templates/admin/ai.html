@@ -46,6 +46,18 @@
   </section>
 </div>
 
+
+<form class="panel" id="assistant" method="post" action="/admin/ai/assistant">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="hd"><h2>Assistant</h2><span class="muted">{{ asst.counts.get('answered', 0) }} automatic answers · {{ asst.counts.get('used', 0) }} drafts used · {{ asst.counts.get('dismissed', 0) }} dismissed</span></div>
+  <div class="bd">
+    <div class="field"><label for="as-name">Name</label><input class="w-auto" type="text" id="as-name" name="assistant_name" maxlength="60" value="{{ asst.name }}">
+      <div class="help">Shown on its replies, which are always marked as coming from an automated assistant.</div></div>
+    <label class="check"><input type="checkbox" name="assistant_answers" {% if asst.answers %}checked{% endif %}> <span><strong>Answer from the knowledge base</strong>: when a public article clearly answers a new ticket, reply to the requester with it (they can press "This solved it"; a person still follows up otherwise)</span></label>
+    <label class="check"><input type="checkbox" name="assistant_drafts" {% if asst.drafts %}checked{% endif %}> <span><strong>Suggest replies to agents</strong> on every new ticket, citing articles, similar past tickets, Plex checks and website error logs</span></label>
+  </div>
+  <div class="ft"><button class="btn primary" type="submit">Save</button></div>
+</form>
 {% endif %}
 
 {% if ops %}

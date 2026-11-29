@@ -80,6 +80,7 @@
               <div class="field"><label for="op-find">Text now on the site</label><textarea id="op-find" name="find" class="short">{{ d.find or '' }}</textarea></div>
               <div class="field"><label for="op-replace">Change it to</label><textarea id="op-replace" name="replace" class="short">{{ d.replace or '' }}</textarea></div>
             </div>
+            <label class="check"><input type="checkbox" name="all" {% if d.all %}checked{% endif %}> Change every place it appears in that file</label>
             {% if d.note %}<p class="why">{{ d.note }} <span class="meta">(AI draft)</span></p>{% endif %}
             {% if d.matches and not d.diff %}
               <p class="muted mb-s">Found in {{ d.matches | length }} file(s). Pick one, or make the text more specific:</p>
@@ -91,6 +92,7 @@
             </div>
             {% if d.diff %}
               <pre class="diff mt">{% for l in d.diff.splitlines() %}<span class="{{ 'add' if l.startswith('+') and not l.startswith('+++') else 'del' if l.startswith('-') and not l.startswith('---') else 'hdr' if l.startswith('@@') else '' }}">{{ l }}</span>{% endfor %}</pre>
+              {% if (d.count or 1) > 1 %}<p class="why mb-s">This changes all {{ d.count }} places in <code>{{ d.file }}</code>. Check the diff above.</p>{% endif %}
               <input type="hidden" name="sha" value="{{ d.sha }}">
               <div class="actions">
                 <button class="btn small primary" type="submit" name="step" value="apply" data-confirm="Apply this change to {{ d.site }} now? It is saved first and can be undone.">Apply to {{ d.site }}</button>
@@ -139,7 +141,7 @@
           {% if kind == "comment" %}
           <li id="c{{ item.id }}" class="{{ 'note' if item.internal }}">
             <div class="who">{{ initials(item.author) }}<strong>{{ item.author.label if item.author else "System" }}</strong>
-              <span class="kindlbl">{{ "Work note" if item.internal else "Comment" }}</span>
+              <span class="kindlbl">{{ "Work note" if item.internal else "Comment" }}</span>{% if item.author and item.author.is_bot %}<span class="tag ai">Automated assistant</span>{% endif %}
               <time datetime="{{ item.created_at.isoformat() }}Z">{{ item.created_at | local }}</time></div>
             <div class="prose">{{ item.body | md }}</div>
             {{ filelist(item.attachments, True) }}
@@ -155,7 +157,7 @@
           <input type="radio" id="vis-public" name="visibility" value="public" checked><label for="vis-public">Comment to requester</label>
           <input type="radio" id="vis-internal" name="visibility" value="internal"><label for="vis-internal">Work note (internal)</label>
         </div>
-        <div class="field"><label class="sr-only" for="body">Message</label><textarea id="body" name="body" maxlength="50000" placeholder="Markdown supported"></textarea></div>
+        <div class="field"><label class="sr-only" for="body">Message</label><textarea id="body" name="body" maxlength="50000" placeholder="Markdown supported">{{ rocky.prefill if rocky else "" }}</textarea></div>
         {{ uploader("cfiles") }}
         <div class="formfoot">
           <button class="btn primary" type="submit">Post</button>
@@ -185,6 +187,54 @@
   </div>
 
   <aside>
+    {% if rocky %}
+    {% set r = rocky.r %}
+    <section class="panel aibox rocky" id="rocky">
+      <div class="hd"><h2>{{ rocky.name }}</h2>
+        {% if not r or r.status != "pending" %}
+        <form method="post" action="/tickets/{{ t.number }}/assistant" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+          <button class="btn link" type="submit" name="action" value="ask">{{ "Ask again" if r else "Suggest a reply" }}</button></form>
+        {% endif %}
+      </div>
+      <div class="bd">
+        {% if rocky.answer %}<p class="why">Answered the requester automatically with <a href="/kb/{{ rocky.answer.kb_article.number }}">{{ rocky.answer.kb_article.number }}</a> {{ rocky.answer.finished_at | ago }}.</p>{% endif %}
+        {% if not r %}
+          <p class="why mb0">No suggestion yet.</p>
+        {% elif r.status == "pending" %}
+          <p class="why mb0" {% if not ops or not ops.running %}data-reload-after="6"{% endif %}>{{ r.waiting or "Reading the ticket and the evidence…" }}</p>
+        {% elif r.status == "failed" %}
+          <p class="why mb0">Couldn't prepare a suggestion: {{ r.error }}</p>
+        {% elif r.body or r.note %}
+          {% if r.note %}<div class="advice">{{ r.note }}</div>{% endif %}
+          {% if rocky.cited %}
+          <p class="kindlbl mt-s mb-s">Based on</p>
+          <ul class="evidence">
+            {% for e in rocky.cited %}
+            <li><span class="tag">{{ e.id }}</span> <a href="{{ e.url }}" {% if e.type == "kb" %}target="_blank" rel="noopener"{% endif %}>{{ e.title }}</a>
+              <span class="meta">{{ {"kb": "article", "ticket": "past ticket", "plex": "Plex check", "site": "site logs"}.get(e.type, e.type) }}</span>
+              {% if e.type in ("plex", "site") %}<details><summary class="meta">Show</summary><pre class="ev">{{ e.detail }}</pre></details>{% endif %}</li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+          {% if rocky.other %}<p class="meta mb-s">Also looked at: {% for e in rocky.other %}{{ e.ref }}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+          {% if r.body %}
+          <p class="kindlbl mt-s mb-s">Suggested reply</p>
+          <div class="draft prose">{{ r.body | md }}</div>
+          {% endif %}
+          {% if r.decision == "" %}
+          <div class="actions mt-s">
+            {% if r.body %}<a class="btn small primary" href="/tickets/{{ t.number }}?use_draft={{ r.id }}#reply">Use as reply</a>{% endif %}
+            <form method="post" action="/tickets/{{ t.number }}/assistant" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ r.id }}">
+              <button class="btn small" type="submit" name="action" value="dismiss">Dismiss</button></form>
+          </div>
+          {% else %}<p class="why mt-s mb0">{{ {"used": "Copied into the reply box.", "dismissed": "Dismissed.", "skipped": ""}.get(r.decision, "") }}</p>{% endif %}
+          <div class="meta">{{ r.model }} · {{ "%.1f" | format((r.duration_ms or 0) / 1000) }} s · runs on this server</div>
+        {% else %}
+          <p class="why mb0">Nothing to suggest for this ticket.</p>
+        {% endif %}
+      </div>
+    </section>
+    {% endif %}
     {% if ai.enabled or ai.tri %}
     {% set tri = ai.tri %}
     <section class="panel aibox">

@@ -17,7 +17,10 @@ DEFAULTS: dict[str, Any] = {
     "support_name": "TicketTaker",
     "default_group_id": None,
     "ai_mode": "suggest",  # off | suggest | auto (only used when OLLAMA_URL is set)
-    "ops_auto_checks": True,  # run read-only checks (Plex health) on their own for matching tickets
+    "ops_auto_checks": True,
+    "assistant_name": "Rocky",  # the AI assistant's name, shown on its replies (always marked as automated)
+    "assistant_answers": True,  # reply to the requester on its own when a public KB article clearly answers it
+    "assistant_drafts": True,  # prepare a suggested reply for agents on every new ticket  # run read-only checks (Plex health) on their own for matching tickets
     "seeded": False,
 }
 

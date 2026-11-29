@@ -203,6 +203,19 @@ def ticket_view(number: str, request: Request, user: Person = Depends(require_ag
                         .order_by(Ticket.created_at.desc()).limit(5)).all()
     from .. import triage
 
+    from .. import assistant
+
+    rocky = None
+    if triage.enabled(db) or assistant.latest(db, t.id):
+        r = assistant.latest(db, t.id)
+        use = int_or_none(request.query_params.get("use_draft"))
+        if r is not None and use == r.id and r.status == "done" and r.decision == "":
+            r.decision = "used"
+            db.commit()
+        rocky = {"name": assistant.name(db), "r": r, "answer": assistant.answer_of(db, t.id),
+                 "prefill": r.body if (r is not None and use == r.id) else "",
+                 "cited": [e for e in (r.evidence if r else []) if e["id"] in (r.cited if r else [])],
+                 "other": [e for e in (r.evidence if r else []) if e["id"] not in (r.cited if r else [])]}
     ai = {"enabled": triage.enabled(db), "tri": t.triage,
           "preview": triage.preview(db, t, t.triage) if t.triage and t.triage.status == "done" else None}
     from .. import ops
@@ -227,7 +240,7 @@ def ticket_view(number: str, request: Request, user: Person = Depends(require_ag
                             and not any(x.action == "site-revert" and x.status == "ok"
                                         and x.payload.get("journal") == r.result.get("journal") for x in runs)]}
     return render(request, "ticket.html", {"t": t, "slas": slas, "timeline": timeline, "suggestions": suggestions,
-                                           "others": others, **_form_lists(db), "ai": ai, "ops": opsx,
+                                           "others": others, **_form_lists(db), "ai": ai, "ops": opsx, "rocky": rocky,
                                            "requester_link": tickets.requester_link(t)})
 
 
@@ -360,6 +373,39 @@ async def ticket_triage(number: str, request: Request, user: Person = Depends(re
     return RedirectResponse(f"/tickets/{t.number}", status_code=303)
 
 
+# ------------------------------------------------------------------ assistant
+
+
+@router.post("/tickets/{number}/assistant", dependencies=[Depends(verify_csrf)])
+async def ticket_assistant(number: str, request: Request, user: Person = Depends(require_agent),
+                           db: Session = Depends(get_db)):
+    from .. import assistant
+    from ..models import AssistantReply
+
+    t = _ticket(db, number)
+    form = await read_form(request)
+    action = form.get("action")
+    if action == "ask":
+        if not triage_enabled(db):
+            raise HTTPException(400, "The AI is off.")
+        assistant.enqueue(db, t, kind="draft", by=user)
+        db.commit()
+        flash(request, f"Asked {assistant.name(db)}. The suggestion appears here in a few seconds.")
+    elif action == "dismiss":
+        r = db.get(AssistantReply, int_or_none(form.get("id")) or 0)
+        if r is None or r.ticket_id != t.id:
+            raise HTTPException(400, "Nothing to dismiss.")
+        r.decision = "dismissed"
+        db.commit()
+    return RedirectResponse(f"/tickets/{t.number}", status_code=303)
+
+
+def triage_enabled(db: Session) -> bool:
+    from .. import triage
+
+    return triage.enabled(db)
+
+
 # ------------------------------------------------------------------ troubleshooting (ops helper)
 
 
@@ -401,7 +447,8 @@ async def ticket_site(number: str, request: Request, user: Person = Depends(requ
     form = await read_form(request)
     step = form.get("step")
     label = str(form.get("site") or "")
-    draft = {"site": label, "file": text(form, "file", 400), "find": str(form.get("find") or "")[:2000],
+    draft = {"all": form.get("all") == "on", "site": label, "file": text(form, "file", 400),
+             "find": str(form.get("find") or "")[:2000],
              "replace": str(form.get("replace") or "")[:4000]}
 
     if step == "undo":
@@ -430,15 +477,16 @@ async def ticket_site(number: str, request: Request, user: Person = Depends(requ
         draft["matches"] = matches
         if not res.get("ok"):
             flash(request, res.get("error", "Search failed."), "error")
-        elif len(matches) == 1 and matches[0]["count"] == 1:
+        elif len(matches) == 1:  # one file: use it; several places in it → "every place in this file"
             draft["file"] = matches[0]["file"]
+            draft["all"] = draft["all"] or matches[0]["count"] > 1
         elif not matches:
             flash(request, f"“{draft['find']}” wasn't found on {label}. Adjust the text to find.", "error")
     if draft["file"] and draft["find"] and step in ("draft", "find", "preview"):
         res = ops.call(s["target"], "site-preview", s["name"],
-                       ops.b64({k: draft[k] for k in ("file", "find", "replace")}))
+                       ops.b64({k: draft[k] for k in ("file", "find", "replace", "all")}))
         if res.get("ok"):
-            draft.update(diff=res["diff"], sha=res["sha"])
+            draft.update(diff=res["diff"], sha=res["sha"], count=res.get("count", 1))
         else:
             flash(request, res.get("error", "Preview failed."), "error")
     if step == "apply":
@@ -447,7 +495,7 @@ async def ticket_site(number: str, request: Request, user: Person = Depends(requ
             raise HTTPException(400, "Preview the change first.")
         ops.start(db, t, s["target"], "site-apply", user,
                   {"site": s["name"], "label": label, "file": draft["file"], "find": draft["find"],
-                   "replace": draft["replace"], "sha": sha})
+                   "replace": draft["replace"], "sha": sha, "all": draft["all"]})
         _save_draft(db, t, s["target"], user, {**draft, "done": True})
         flash(request, "Applying the change. The result and an Undo button appear below.")
         return RedirectResponse(f"/tickets/{t.number}#ops", status_code=303)

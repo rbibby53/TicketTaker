@@ -147,7 +147,7 @@ def test_site_edit_flow(client, anon, dbs, servers, monkeypatch):
     apply_call = [x for x in servers.calls if x[1] == "site-apply"][0]
     payload = json.loads(__import__("base64").urlsafe_b64decode(apply_call[2][1]))
     assert payload == {"file": "index.html", "find": "Recieption", "replace": "Reception", "sha": "abc123",
-                       "ref": t.number}
+                       "ref": t.number, "all": False}
     run = dbs.scalar(select(OpsRun).where(OpsRun.action == "site-apply"))
     assert run.status == "ok"
     page = client.get(f"/tickets/{t.number}").text
@@ -192,3 +192,21 @@ def test_admin_page_lists_servers(client, servers):
     login(client)
     page = client.get("/admin/ai").text
     assert "Troubleshooting servers" in page and "woolheater.us" in page and "catholic.rip" in page
+
+
+def test_text_in_several_places_of_one_file_offers_every_place(client, anon, dbs, servers):
+    servers.matches = [{"file": "index.php", "count": 7, "context": "technology tinkerer"}]
+    submit_public(anon)
+    t = dbs.scalar(select(Ticket))
+    login(client)
+    c = csrf_of(client.get(f"/tickets/{t.number}").text)
+    client.post(f"/tickets/{t.number}/site", data={"csrf": c, "step": "find", "site": "woolheater.us",
+                                                   "find": "technology tinkerer", "replace": "technology enthusiast"})
+    prev = [x for x in servers.calls if x[1] == "site-preview"][-1]
+    body = json.loads(__import__("base64").urlsafe_b64decode(prev[2][1]))
+    assert body["all"] is True and body["file"] == "index.php"
+    client.post(f"/tickets/{t.number}/site", data={"csrf": c, "step": "apply", "site": "woolheater.us", "all": "on",
+                                                   "file": "index.php", "find": "technology tinkerer",
+                                                   "replace": "technology enthusiast", "sha": "abc123"})
+    app_call = [x for x in servers.calls if x[1] == "site-apply"][-1]
+    assert json.loads(__import__("base64").urlsafe_b64decode(app_call[2][1]))["all"] is True

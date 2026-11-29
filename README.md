@@ -41,6 +41,15 @@ with or without an account; agents work tickets against SLAs and track projects 
 - `python -m tools.triage_eval <model> …` compares models on sample tickets. `qwen3.5:4b` scored best
   (15/16 fully right, ~1 s per ticket on a Quadro RTX 4000, ~3.7 GB of VRAM).
 
+**Assistant (optional, same local model)**
+- A named assistant ("Rocky" by default; Admin → AI triage) answers new tickets on its own when a *public*
+  knowledge-base article clearly covers the question: a short reply that links the article, always marked as
+  automated, with a "This solved it" button for the requester. It never closes or changes a ticket by itself, and
+  stays quiet once a person has replied.
+- For agents it drafts a reply and an internal note on every new ticket, citing the evidence it used: KB
+  articles, similar past tickets (with their resolutions), Plex checks and the site's recent errors (from the ops
+  helper's read-only `site-errors`). "Use as reply" puts the draft in the reply box; nothing is sent without you.
+
 **Troubleshooting actions (optional)**
 - With `OPS_TARGETS` set, agents get a Troubleshooting panel on each ticket: check, restart or update Plex on
   each server, and make small text changes to hosted sites (the model drafts the exact replacement, you see a
