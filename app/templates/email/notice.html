@@ -3,36 +3,63 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+{#- Dark mode (Ryan, 2026-11-29: "dark blue on black"). The light colours are inline so every client gets them; the
+    <style> block below swaps them in clients that support it (Apple Mail, iOS Mail, Outlook, Thunderbird). Clients
+    that darken on their own without CSS (Gmail/Outlook apps) also recolour the text. Backgrounds are set twice
+    (bgcolor attribute + background-color) because some clients drop one of them. The card is #fefefe, not #ffffff:
+    Apple Mail swaps pure white for its dark background, which left dark text on near-black. -#}
 <meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
 <title>{{ subject }}</title>
+<style>
+  :root { color-scheme: light dark; supported-color-schemes: light dark; }
+  @media (prefers-color-scheme: dark) {
+    body, .tt-page { background-color: #0f1218 !important; }
+    .tt-card { background-color: #191e28 !important; border-color: #2c3341 !important; }
+    .tt-line { border-color: #2c3341 !important; }
+    .tt-text, .tt-text p, .tt-text li, .tt-text td, .tt-text h1, .tt-text h2 { color: #e7eaf0 !important; }
+    .tt-muted, .tt-muted td { color: #a4adbd !important; }
+    .tt-brand, .tt-text a { color: #9db0ff !important; }
+    .tt-quote { background-color: #222937 !important; border-left-color: #9db0ff !important; color: #e7eaf0 !important; }
+    .tt-quote div, .tt-quote p, .tt-quote li { color: #e7eaf0 !important; }
+    a.tt-btn { background-color: #4c66f5 !important; color: #ffffff !important; }
+  }
+  [data-ogsc] .tt-text, [data-ogsc] .tt-text p, [data-ogsc] .tt-text li, [data-ogsc] .tt-text h1, [data-ogsc] .tt-text h2 { color: #e7eaf0 !important; }
+  [data-ogsc] .tt-muted { color: #a4adbd !important; }
+  [data-ogsc] .tt-brand, [data-ogsc] .tt-text a { color: #9db0ff !important; }
+  [data-ogsb] body, [data-ogsb] .tt-page { background-color: #0f1218 !important; }
+  [data-ogsb] .tt-card { background-color: #191e28 !important; }
+  [data-ogsb] .tt-quote { background-color: #222937 !important; }
+  [data-ogsc] .tt-quote, [data-ogsc] .tt-quote div { color: #e7eaf0 !important; }
+</style>
 </head>
-<body style="margin:0;padding:0;background:#f3f4f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1c2130;">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f4f7;padding:24px 12px;">
+<body class="tt-page" bgcolor="#f3f4f7" style="margin:0;padding:0;background-color:#f3f4f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1c2130;">
+<table role="presentation" class="tt-page" width="100%" cellspacing="0" cellpadding="0" bgcolor="#f3f4f7" style="background-color:#f3f4f7;padding:24px 12px;">
 <tr><td align="center">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border-radius:10px;border:1px solid #e1e4ea;">
-<tr><td style="padding:18px 24px;border-bottom:1px solid #e1e4ea;font-weight:700;font-size:15px;color:#2f4bd1;">{{ app_name }}</td></tr>
-<tr><td style="padding:22px 24px 8px;">
+<table role="presentation" class="tt-card" width="100%" cellspacing="0" cellpadding="0" bgcolor="#fefefe" style="max-width:600px;background-color:#fefefe;border-radius:10px;border:1px solid #e1e4ea;">
+<tr><td class="tt-brand tt-line" style="padding:18px 24px;border-bottom:1px solid #e1e4ea;font-weight:700;font-size:15px;color:#2f4bd1;">{{ app_name }}</td></tr>
+<tr><td class="tt-text" style="padding:22px 24px 8px;color:#1c2130;">
 <h1 style="margin:0 0 14px;font-size:20px;line-height:1.3;color:#1c2130;">{{ heading }}</h1>
-{% for l in lines %}<p style="margin:0 0 12px;font-size:15px;line-height:1.5;overflow-wrap:anywhere;word-break:break-word;">{{ l }}</p>{% endfor %}
+{% for l in lines %}<p style="margin:0 0 12px;font-size:15px;line-height:1.5;color:#1c2130;overflow-wrap:anywhere;word-break:break-word;">{{ l }}</p>{% endfor %}
 {% for title, items in sections %}<h2 style="margin:20px 0 6px;font-size:16px;line-height:1.3;color:#1c2130;">{{ title }}</h2>
-<ul style="margin:0 0 8px;padding-left:20px;font-size:14px;line-height:1.5;">{% for i in items %}<li style="margin:0 0 4px;overflow-wrap:anywhere;word-break:break-word;">{{ i }}</li>{% endfor %}</ul>{% endfor %}
+<ul style="margin:0 0 8px;padding-left:20px;font-size:14px;line-height:1.5;color:#1c2130;">{% for i in items %}<li style="margin:0 0 4px;color:#1c2130;overflow-wrap:anywhere;word-break:break-word;">{{ i }}</li>{% endfor %}</ul>{% endfor %}
 {% if quote %}
-<div style="margin:14px 0;padding:12px 14px;background:#f6f7fb;border-left:3px solid #2f4bd1;border-radius:4px;font-size:14px;line-height:1.5;">
+<div class="tt-quote" style="margin:14px 0;padding:12px 14px;background-color:#f6f7fb;border-left:3px solid #2f4bd1;border-radius:4px;font-size:14px;line-height:1.5;color:#1c2130;">
 {% if quote_by %}<div style="font-weight:600;margin-bottom:6px;">{{ quote_by }} wrote:</div>{% endif %}
 {{ quote | md }}
 </div>
 {% endif %}
 {% if facts %}
 <table role="presentation" cellspacing="0" cellpadding="0" style="margin:10px 0 6px;font-size:14px;line-height:1.5;">
-{% for k, v in facts %}<tr><td style="padding:2px 14px 2px 0;color:#5b6475;white-space:nowrap;vertical-align:top;">{{ k }}</td><td style="padding:2px 0;">{{ v }}</td></tr>{% endfor %}
+{% for k, v in facts %}<tr><td class="tt-muted" style="padding:2px 14px 2px 0;color:#5b6475;white-space:nowrap;vertical-align:top;">{{ k }}</td><td style="padding:2px 0;color:#1c2130;">{{ v }}</td></tr>{% endfor %}
 </table>
 {% endif %}
 {% if button_url %}
-<p style="margin:20px 0 10px;"><a href="{{ button_url }}" style="display:inline-block;background:#2f4bd1;color:#ffffff;text-decoration:none;padding:11px 20px;border-radius:8px;font-weight:600;font-size:15px;">{{ button_label }}</a></p>
-<p style="margin:0 0 12px;font-size:12px;color:#5b6475;word-break:break-all;">{{ button_url }}</p>
+<p style="margin:20px 0 10px;"><a class="tt-btn" href="{{ button_url }}" style="display:inline-block;background-color:#2f4bd1;color:#ffffff;text-decoration:none;padding:11px 20px;border-radius:8px;font-weight:600;font-size:15px;">{{ button_label }}</a></p>
+<p class="tt-muted" style="margin:0 0 12px;font-size:12px;color:#5b6475;word-break:break-all;">{{ button_url }}</p>
 {% endif %}
 </td></tr>
-<tr><td style="padding:14px 24px 18px;border-top:1px solid #e1e4ea;font-size:12px;line-height:1.5;color:#5b6475;">
+<tr><td class="tt-muted tt-line" style="padding:14px 24px 18px;border-top:1px solid #e1e4ea;font-size:12px;line-height:1.5;color:#5b6475;">
 {{ footer or "This is an automated message from " ~ app_name ~ ". Replies to this address are not monitored; please respond through the ticket link." }}
 </td></tr>
 </table>
