@@ -203,6 +203,19 @@ def ticket_view(number: str, request: Request, user: Person = Depends(require_ag
                         .order_by(Ticket.created_at.desc()).limit(5)).all()
     from .. import triage
 
+    from .. import assistant
+
+    rocky = None
+    if triage.enabled(db) or assistant.latest(db, t.id):
+        r = assistant.latest(db, t.id)
+        use = int_or_none(request.query_params.get("use_draft"))
+        if r is not None and use == r.id and r.status == "done" and r.decision == "":
+            r.decision = "used"
+            db.commit()
+        rocky = {"name": assistant.name(db), "r": r, "answer": assistant.answer_of(db, t.id),
+                 "prefill": r.body if (r is not None and use == r.id) else "",
+                 "cited": [e for e in (r.evidence if r else []) if e["id"] in (r.cited if r else [])],
+                 "other": [e for e in (r.evidence if r else []) if e["id"] not in (r.cited if r else [])]}
     ai = {"enabled": triage.enabled(db), "tri": t.triage,
           "preview": triage.preview(db, t, t.triage) if t.triage and t.triage.status == "done" else None}
     from .. import ops
@@ -227,7 +240,7 @@ def ticket_view(number: str, request: Request, user: Person = Depends(require_ag
                             and not any(x.action == "site-revert" and x.status == "ok"
                                         and x.payload.get("journal") == r.result.get("journal") for x in runs)]}
     return render(request, "ticket.html", {"t": t, "slas": slas, "timeline": timeline, "suggestions": suggestions,
-                                           "others": others, **_form_lists(db), "ai": ai, "ops": opsx,
+                                           "others": others, **_form_lists(db), "ai": ai, "ops": opsx, "rocky": rocky,
                                            "requester_link": tickets.requester_link(t)})
 
 
@@ -358,6 +371,39 @@ async def ticket_triage(number: str, request: Request, user: Person = Depends(re
         db.commit()
         flash(request, "Suggestion dismissed.")
     return RedirectResponse(f"/tickets/{t.number}", status_code=303)
+
+
+# ------------------------------------------------------------------ assistant
+
+
+@router.post("/tickets/{number}/assistant", dependencies=[Depends(verify_csrf)])
+async def ticket_assistant(number: str, request: Request, user: Person = Depends(require_agent),
+                           db: Session = Depends(get_db)):
+    from .. import assistant
+    from ..models import AssistantReply
+
+    t = _ticket(db, number)
+    form = await read_form(request)
+    action = form.get("action")
+    if action == "ask":
+        if not triage_enabled(db):
+            raise HTTPException(400, "The AI is off.")
+        assistant.enqueue(db, t, kind="draft", by=user)
+        db.commit()
+        flash(request, f"Asked {assistant.name(db)}. The suggestion appears here in a few seconds.")
+    elif action == "dismiss":
+        r = db.get(AssistantReply, int_or_none(form.get("id")) or 0)
+        if r is None or r.ticket_id != t.id:
+            raise HTTPException(400, "Nothing to dismiss.")
+        r.decision = "dismissed"
+        db.commit()
+    return RedirectResponse(f"/tickets/{t.number}", status_code=303)
+
+
+def triage_enabled(db: Session) -> bool:
+    from .. import triage
+
+    return triage.enabled(db)
 
 
 # ------------------------------------------------------------------ troubleshooting (ops helper)

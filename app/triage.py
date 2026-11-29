@@ -341,9 +341,12 @@ def process_pending(db: Session, limit: int = 3) -> int:
         _release_notice(db, t, tri)
         db.commit()
         log.info("Triaged %s in %d ms: %s", t.number, ms, sug)
-        from . import ops
+        from . import assistant, ops
 
         ops.after_triage(db, t, tri.service)
+        if assistant.enabled(db):
+            assistant.enqueue(db, t)
+            db.commit()
     return len(rows)
 
 

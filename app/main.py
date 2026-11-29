@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import auth, backup, mail, ops, seed, sla, tickets, triage
+from . import assistant, auth, backup, mail, ops, seed, sla, tickets, triage
 from .config import get_settings
 from .db import SessionLocal
 from .routes import admin, desk, kbroutes, projects, public
@@ -48,6 +48,7 @@ def triage_pass() -> None:
     with SessionLocal() as db:
         triage.process_pending(db)
         triage.release_stale(db)
+        assistant.process_pending(db)
 
 
 async def _triage_loop():

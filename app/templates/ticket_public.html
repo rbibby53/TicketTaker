@@ -49,7 +49,7 @@
         {% for c in timeline %}
         <li id="c{{ c.id }}">
           <div class="who">{{ initials(c.author) }}<strong>{{ c.author.label if c.author else portal.support_name }}</strong>
-            {% if c.author and c.author.is_agent %}<span class="tag">Support</span>{% endif %}<time datetime="{{ c.created_at.isoformat() }}Z">{{ c.created_at | local }}</time></div>
+            {% if c.author and c.author.is_agent %}<span class="tag">Support</span>{% elif c.author and c.author.is_bot %}<span class="tag ai">Automated assistant</span>{% endif %}<time datetime="{{ c.created_at.isoformat() }}Z">{{ c.created_at | local }}</time></div>
           <div class="prose">{{ c.body | md }}</div>
           {{ filelist(c.attachments) }}
         </li>
@@ -70,7 +70,8 @@
             <button class="btn primary" type="submit" name="action" value="close">{{ icon("check") }} It's fixed, close it</button>
             <button class="btn" type="submit" name="action" value="reopen">Reopen</button>
           {% else %}
-            <button class="btn primary" type="submit" name="action" value="comment">Add comment</button>
+            {% if auto_answer %}<button class="btn primary" type="submit" name="action" value="solved">{{ icon("check") }} This solved it</button>{% endif %}
+            <button class="btn {{ '' if auto_answer else 'primary' }}" type="submit" name="action" value="comment">Add comment</button>
           {% endif %}
         </div>
       </form>

@@ -106,6 +106,7 @@ class Person(Base):
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     notify: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_bot: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # the AI assistant's own account
     groups_json: Mapped[str] = mapped_column(Text, default="[]")
     last_login: Mapped[datetime | None] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
@@ -350,6 +351,48 @@ class TicketTriage(Base):
 
     ticket: Mapped["Ticket"] = relationship(back_populates="triage")
     decided_by: Mapped["Person | None"] = relationship()
+
+
+class AssistantReply(Base):
+    """The assistant's work on a ticket: an automatic answer from a KB article ("answer") or a suggested reply
+    for agents ("draft") with the evidence it was based on."""
+    __tablename__ = "assistant_replies"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(20), default="draft")  # auto (answer + draft) | draft | answer
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)  # pending|done|failed|skipped
+    waiting: Mapped[str] = mapped_column(String(200), default="")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    body: Mapped[str] = mapped_column(Text, default="")  # draft reply to the requester (markdown)
+    note: Mapped[str] = mapped_column(Text, default="")  # internal assessment for the agent
+    evidence_json: Mapped[str] = mapped_column(Text, default="[]")  # [{id, type, title, detail, url}]
+    cited_json: Mapped[str] = mapped_column(Text, default="[]")  # ids of the evidence the model relied on
+    kb_article_id: Mapped[int | None] = mapped_column(ForeignKey("kb_articles.id", ondelete="SET NULL"))
+    comment_id: Mapped[int | None] = mapped_column(ForeignKey("comments.id", ondelete="SET NULL"))
+    decision: Mapped[str] = mapped_column(String(20), default="")  # "" | used | dismissed | answered
+    model: Mapped[str] = mapped_column(String(120), default="")
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("people.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    kb_article: Mapped["KbArticle | None"] = relationship()
+
+    @property
+    def evidence(self) -> list[dict]:
+        try:
+            return json.loads(self.evidence_json or "[]")
+        except ValueError:
+            return []
+
+    @property
+    def cited(self) -> list[str]:
+        try:
+            return json.loads(self.cited_json or "[]")
+        except ValueError:
+            return []
 
 
 class OpsRun(Base):

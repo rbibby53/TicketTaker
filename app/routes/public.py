@@ -247,8 +247,11 @@ def requester_ticket(number: str, request: Request, k: str | None = None, new: i
         return render(request, "link_invalid.html", {}, 404)
     timeline = [c for c in t.comments if not c.internal]
     att = [a for a in t.attachments if not a.internal]
+    from .. import assistant
+
     return render(request, "ticket_public.html", {"t": t, "timeline": timeline, "attachments": att, "new": new,
-                                                  "link": tickets.requester_link(t) if new else None})
+                                                  "link": tickets.requester_link(t) if new else None,
+                                                  "auto_answer": t.is_open and assistant.answer_of(db, t.id) is not None})
 
 
 @router.post("/t/{number}/comment", dependencies=[Depends(verify_csrf)])
@@ -283,6 +286,16 @@ async def requester_comment(number: str, request: Request, user: Person | None =
         tickets.log(db, actor, "Reopened by the requester", ticket=t)
         tickets.notify_requester_update(db, t, actor, c, f"{t.number} was reopened by {actor.label}")
         flash(request, "Reopened. We'll take another look.")
+    elif action == "solved":
+        from .. import assistant
+
+        if not t.is_open or assistant.answer_of(db, t.id) is None:
+            raise HTTPException(400, "There's no automatic answer to confirm.")
+        if body:
+            tickets.add_comment(db, t, actor, body, internal=False)
+        assistant.solved_by_answer(db, t, actor)
+        tickets.notify_requester_update(db, t, actor, None, f"{t.number} was solved by the automatic answer")
+        flash(request, "Great, glad that fixed it. The ticket is resolved; reopen it from here if the problem returns.")
     elif action == "cancel":
         if not t.is_open:
             raise HTTPException(400, "This ticket is already finished.")
