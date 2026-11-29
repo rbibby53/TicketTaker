@@ -38,7 +38,7 @@ def valid_email(addr: str | None) -> bool:
 def queue(db: Session, to: str, subject: str, *, heading: str, lines: list[str] | None = None,
           quote: str | None = None, quote_by: str | None = None, facts: list[tuple[str, str]] | None = None,
           button_url: str | None = None, button_label: str | None = None, footer: str | None = None,
-          ticket_id: int | None = None) -> OutboxMail | None:
+          ticket_id: int | None = None, sections: list[tuple[str, list[str]]] | None = None) -> OutboxMail | None:
     to = (to or "").strip().lower()
     if not valid_email(to):
         log.info("Not queuing mail to invalid address %r", to)
@@ -46,7 +46,8 @@ def queue(db: Session, to: str, subject: str, *, heading: str, lines: list[str] 
     s = get_settings()
     ctx = {"app_name": s.app_name, "base_url": s.base_url, "heading": heading, "lines": lines or [],
            "quote": quote, "quote_by": quote_by, "facts": facts or [], "button_url": button_url,
-           "button_label": button_label or "Open", "footer": footer, "subject": subject}
+           "button_label": button_label or "Open", "footer": footer, "subject": subject,
+           "sections": sections or []}
     m = OutboxMail(to_addr=to, subject=subject[:300], text=_env.get_template("notice.txt").render(ctx),
                    html=_env.get_template("notice.html").render(ctx), ticket_id=ticket_id,
                    status="queued", next_try_at=utcnow())

@@ -2,6 +2,9 @@
 
 {% for l in lines %}{{ l }}
 
+{% endfor %}{% for title, items in sections %}{{ title }}
+{% for i in items %}- {{ i }}
+{% endfor %}
 {% endfor %}{% if quote %}{% if quote_by %}{{ quote_by }} wrote:
 {% endif %}{% for ql in quote.splitlines() %}> {{ ql }}
 {% endfor %}

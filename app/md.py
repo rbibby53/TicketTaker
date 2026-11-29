@@ -27,7 +27,11 @@ def render(text: str | None) -> Markup:
 
 
 def plain(text: str | None, limit: int = 240) -> str:
-    """A short plain-text preview."""
-    t = re.sub(r"[`*_#>\[\]()!~|-]+", " ", text or "")
+    """A short plain-text preview: Markdown syntax removed, ordinary punctuation (Wi-Fi, sign-in, (notes)) kept."""
+    t = text or ""
+    t = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", t)  # links and images → their text
+    t = re.sub(r"(?m)^[ \t]*\|?[ \t]*:?-{3,}.*$", " ", t)  # table separator rows
+    t = re.sub(r"(?m)^[ \t]{0,3}(#{1,6}|>|[-*+]|\d+[.)])[ \t]+", "", t)  # headings, quotes, list markers
+    t = re.sub(r"`+|\*{1,3}|~~|(?<!\w)_{1,3}|_{1,3}(?!\w)|\|", " ", t)  # code, emphasis, table pipes
     t = re.sub(r"\s+", " ", t).strip()
     return t if len(t) <= limit else t[: limit - 1].rstrip() + "…"

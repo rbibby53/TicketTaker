@@ -343,6 +343,8 @@ def process_pending(db: Session, limit: int = 3) -> int:
         log.info("Triaged %s in %d ms: %s", t.number, ms, sug)
         from . import assistant, ops
 
+        if t.source == "monitor":  # the server checks' own tickets: no reply drafts, no extra checks
+            continue
         ops.after_triage(db, t, tri.service)
         if assistant.enabled(db):
             assistant.enqueue(db, t)

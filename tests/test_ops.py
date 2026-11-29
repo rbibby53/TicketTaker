@@ -190,8 +190,8 @@ def test_interrupted_runs_are_marked_failed(client, dbs, servers):
 
 def test_admin_page_lists_servers(client, servers):
     login(client)
-    page = client.get("/admin/ai").text
-    assert "Troubleshooting servers" in page and "woolheater.us" in page and "catholic.rip" in page
+    page = client.get("/admin/checks").text
+    assert "Servers" in page and "Answering" in page and "woolheater.us" in page and "catholic.rip" in page
 
 
 def test_text_in_several_places_of_one_file_offers_every_place(client, anon, dbs, servers):
