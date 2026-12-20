@@ -194,3 +194,10 @@ python -m app.demo   # optional sample data (same environment variables)
 
 Pages are server-rendered (FastAPI + Jinja), with one small script for progressive enhancement. The Content
 Security Policy forbids inline scripts and styles; a test enforces it.
+
+### Releasing
+
+Bump `VERSION`, add a section for it at the top of `CHANGELOG.md`, and merge to main. The image
+workflow tags the image with the version (`X.Y.Z` and `X.Y`) as well as `latest`, then publishes
+the GitHub release with that changelog section. A merge that leaves `VERSION` alone only updates
+`latest`.
