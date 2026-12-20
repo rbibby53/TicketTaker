@@ -4,7 +4,7 @@
 
 {% macro tickettable(rows, empty, show_assignee=False) %}
 {% if rows %}
-<div class="tablewrap"><table class="list">
+<div class="tablewrap"><table class="list cards-sm">
   <thead><tr><th>Number</th><th>Short description</th><th>Priority</th><th>State</th>{% if show_assignee %}<th class="hide-sm">Assigned</th>{% endif %}<th class="hide-sm">Updated</th></tr></thead>
   <tbody>
   {% for t in rows %}
