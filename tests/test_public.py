@@ -147,3 +147,30 @@ def test_public_form_can_be_turned_off(client, anon, dbs):
     appsettings.put(dbs, "public_form", False)
     dbs.commit()
     assert anon.get("/report").status_code == 403
+
+
+def test_replaced_link_ends_sessions_that_used_the_old_one(client, anon, dbs):
+    from fastapi.testclient import TestClient
+
+    submit_public(anon)
+    t = dbs.scalar(select(Ticket))
+    old = tickets.requester_link(t).replace("http://testserver", "")
+    other = TestClient(client.app)  # someone the old link was forwarded to, who already opened it
+    other.get(old)
+    assert other.get(f"/t/{t.number}").status_code == 200 and anon.get(f"/t/{t.number}").status_code == 200
+
+    login(client)
+    c = csrf_of(client.get(f"/tickets/{t.number}").text)
+    assert client.post(f"/tickets/{t.number}/link", data={"csrf": c}, follow_redirects=False).status_code == 303
+    dbs.expire_all()
+    t = dbs.scalar(select(Ticket))
+    # the old link is dead, and so is every browser session that got in with it
+    assert other.get(old).status_code == 404
+    assert other.get(f"/t/{t.number}").status_code == 404 and anon.get(f"/t/{t.number}").status_code == 404
+    page = other.get("/find").text
+    r = other.post(f"/t/{t.number}/comment", data={"csrf": csrf_of(page), "body": "still here"}, follow_redirects=False)
+    assert r.status_code == 404
+    assert dbs.scalar(select(Comment).where(Comment.body == "still here")) is None
+    # the new link works
+    assert other.get(tickets.requester_link(t).replace("http://testserver", ""), follow_redirects=False).status_code == 303
+    assert other.get(f"/t/{t.number}").status_code == 200

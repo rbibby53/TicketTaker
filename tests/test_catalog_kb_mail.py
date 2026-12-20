@@ -129,3 +129,10 @@ def test_security_headers_and_no_inline_code(anon):
         assert 'style="' not in text, f"inline style in {f.name} (blocked by CSP)"
         assert "<script>" not in text and "javascript:" not in text, f.name
         assert " onclick=" not in text and " onchange=" not in text, f.name
+
+
+def test_subject_is_one_line(dbs):
+    # a line break in a ticket title must not reach the Subject header (the message would never send)
+    m = mail.queue(dbs, "a@example.com", "[INC0001001] New incident: printer\r\nBcc: x@example.com", heading="h")
+    assert m.subject == "[INC0001001] New incident: printer Bcc: x@example.com"
+    assert mail._build(m)["Subject"] == m.subject

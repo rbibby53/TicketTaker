@@ -43,12 +43,13 @@ def queue(db: Session, to: str, subject: str, *, heading: str, lines: list[str] 
     if not valid_email(to):
         log.info("Not queuing mail to invalid address %r", to)
         return None
+    subject = " ".join(subject.split())[:300]  # one line: a line break (e.g. in a ticket title) can't be a header
     s = get_settings()
     ctx = {"app_name": s.app_name, "base_url": s.base_url, "heading": heading, "lines": lines or [],
            "quote": quote, "quote_by": quote_by, "facts": facts or [], "button_url": button_url,
            "button_label": button_label or "Open", "footer": footer, "subject": subject,
            "sections": sections or []}
-    m = OutboxMail(to_addr=to, subject=subject[:300], text=_env.get_template("notice.txt").render(ctx),
+    m = OutboxMail(to_addr=to, subject=subject, text=_env.get_template("notice.txt").render(ctx),
                    html=_env.get_template("notice.html").render(ctx), ticket_id=ticket_id,
                    status="queued", next_try_at=utcnow())
     db.add(m)

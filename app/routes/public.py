@@ -140,7 +140,7 @@ async def report_submit(request: Request, user: Person | None = Depends(optional
                        category=cat if cat and cat.active else None)
     await files.save_uploads(db, form.getlist("files"), uploader_id=requester.id, ticket_id=t.id)
     db.commit()
-    grant(request, t.id)
+    grant(request, t)
     return RedirectResponse(f"/t/{t.number}?new=1", status_code=303)
 
 
@@ -210,7 +210,7 @@ async def catalog_submit(slug: str, request: Request, user: Person | None = Depe
                        variables=variables)
     await files.save_uploads(db, form.getlist("files"), uploader_id=requester.id, ticket_id=t.id)
     db.commit()
-    grant(request, t.id)
+    grant(request, t)
     return RedirectResponse(f"/t/{t.number}?new=1", status_code=303)
 
 
@@ -225,7 +225,7 @@ def _viewer(request: Request, db: Session, t: Ticket, user: Person | None) -> Pe
     """Who is acting on the requester page (the signed-in person, else the requester the link belongs to)."""
     if user is not None and tickets.visible_to(t, user, set()):
         return user
-    if t.id in granted(request):
+    if granted(request, t):
         return t.requester
     raise HTTPException(404, "Ticket not found, or your link has expired.")
 
@@ -238,12 +238,12 @@ def requester_ticket(number: str, request: Request, k: str | None = None, new: i
         return render(request, "link_invalid.html", {}, 404)
     if k is not None:
         if tickets.check_token(t, k):
-            grant(request, t.id)
+            grant(request, t)
             return RedirectResponse(f"/t/{t.number}", status_code=303)
         return render(request, "link_invalid.html", {}, 404)
     if user is not None and user.is_agent and not new:
         return RedirectResponse(f"/tickets/{t.number}", status_code=303)
-    if not tickets.visible_to(t, user, granted(request)):
+    if not tickets.visible_to(t, user, granted(request, t)):
         return render(request, "link_invalid.html", {}, 404)
     timeline = [c for c in t.comments if not c.internal]
     att = [a for a in t.attachments if not a.internal]
@@ -387,7 +387,7 @@ def get_file(att_id: int, name: str, request: Request, dl: int = 0, user: Person
     is_agent = bool(user and user.is_agent)
     if a.ticket_id:
         t = db.get(Ticket, a.ticket_id)
-        if t is None or not tickets.visible_to(t, user, granted(request)) or (a.internal and not is_agent):
+        if t is None or not tickets.visible_to(t, user, granted(request, t)) or (a.internal and not is_agent):
             raise HTTPException(404)
     elif a.article_id:
         art = db.get(KbArticle, a.article_id)
