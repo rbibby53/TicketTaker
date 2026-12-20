@@ -37,6 +37,12 @@ def check_token(t: Ticket, token: str | None) -> bool:
     return bool(token) and hmac.compare_digest(access_token(t), str(token))
 
 
+def grant_key(t: Ticket) -> str:
+    """Kept in the session of a browser that opened the requester link; a replaced link (new salt) ends it too."""
+    key = get_settings().secret_key.encode()
+    return hmac.new(key, f"grant:{t.id}:{t.access_salt}".encode(), hashlib.sha256).hexdigest()[:8]
+
+
 def requester_link(t: Ticket) -> str:
     return f"{get_settings().base_url}/t/{t.number}?k={access_token(t)}"
 

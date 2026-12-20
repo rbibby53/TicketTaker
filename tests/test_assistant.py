@@ -212,3 +212,13 @@ def test_draft_cites_site_error_logs(client, anon, dbs, llm, monkeypatch):
     r = assistant.latest(dbs, t.id)
     site = [e for e in r.evidence if e["type"] == "site"]
     assert "site-errors" in calls and site and "POST /rsvp → 502" in site[0]["detail"]
+
+
+def test_only_our_links_is_not_fooled_by_lookalike_hosts(app_env):
+    base = "http://testserver"
+    keep = f"See {base}/kb/KB0002000, or {base}."
+    assert assistant._only_our_links(keep) == keep
+    for bad in (f"{base}.evil.example/kb/KB0002000", f"{base}@evil.example/x", f"{base}:1@evil.example/x",
+                "https://evil.example/x"):
+        assert assistant._only_our_links(f"Sign in at {bad} now") == "Sign in at (link removed) now"
+    assert "evil.example" not in assistant._only_our_links("Sign in [here](//evil.example/login) now")

@@ -214,11 +214,18 @@ def _may_answer(db: Session, t: Ticket) -> bool:
 
 
 _URL = re.compile(r"https?://\S+")
+_REL_LINK = re.compile(r"\]\(\s*<?\s*[/\\]{2}[^)]*\)")  # [text](//other.host/…): Markdown link to another site, no scheme
 
 
 def _only_our_links(text: str) -> str:
     base = get_settings().base_url
-    return _URL.sub(lambda m: m.group(0) if m.group(0).startswith(base) else "(link removed)", text)
+
+    def ours(url: str) -> bool:  # the base URL itself or a path on it, not help.example.com.evil.net or …@evil.net
+        rest = url[len(base):]
+        return url.startswith(base) and (rest[:1] in ("/", "?", "#") or not rest.strip(".,;:!?)*_]"))
+
+    text = _URL.sub(lambda m: m.group(0) if ours(m.group(0)) else "(link removed)", text)
+    return _REL_LINK.sub("] (link removed)", text)
 
 
 def try_answer(db: Session, t: Ticket, me: str) -> AssistantReply | None:

@@ -11,8 +11,9 @@ from sqlalchemy.orm import Session
 
 from .config import get_settings
 from .db import get_db
-from .models import Person, utcnow
+from .models import Person, Ticket, utcnow
 from .templating import render
+from .tickets import grant_key
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -80,14 +81,15 @@ async def verify_csrf(request: Request) -> None:
         raise HTTPException(400, "This form expired. Go back, refresh the page, and try again.")
 
 
-def granted(request: Request) -> set[int]:
-    """Tickets this browser opened with a requester link."""
-    return {int(x) for x in request.session.get("grants", []) if str(x).isdigit()}
+def granted(request: Request, t: Ticket) -> set[int]:
+    """{t.id} if this browser opened ticket t with its requester link, and the link hasn't been replaced since."""
+    want = f"{t.id}:{grant_key(t)}"
+    return {t.id} if any(secrets.compare_digest(str(x), want) for x in request.session.get("grants", [])) else set()
 
 
-def grant(request: Request, ticket_id: int) -> None:
-    g = [x for x in request.session.get("grants", []) if x != ticket_id]
-    g.append(ticket_id)
+def grant(request: Request, t: Ticket) -> None:
+    g = [x for x in request.session.get("grants", []) if isinstance(x, str) and not x.startswith(f"{t.id}:")]
+    g.append(f"{t.id}:{grant_key(t)}")
     request.session["grants"] = g[-100:]
 
 
