@@ -515,3 +515,29 @@ ul.report li { overflow-wrap: anywhere; } /* long file paths in check results */
 .askrow { display: flex; gap: 8px; }
 .askrow input { flex: 1; }
 .quickbar .bd { padding: 10px 16px; }
+
+/* ---------------------------------------------------------------- phones: ticket lists and the main nav
+   Ticket tables (Tickets, Dashboard, My tickets) squeezed the description into a column about three words wide.
+   Under 600 px each row is a small card: number, priority and state on one line, the description and its details
+   under it. The markup stays a table (class cards-sm); only the layout changes. */
+@media (max-width: 600px) {
+  table.cards-sm, table.cards-sm tbody { display: block; }
+  table.cards-sm thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  table.cards-sm tr { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 10px;
+                      padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  table.cards-sm tr:last-child { border-bottom: 0; }
+  table.cards-sm td { display: block; padding: 0; border: 0; min-width: 0; }
+  table.cards-sm td.hide-sm { display: none; }
+  table.cards-sm td:nth-child(1) { grid-column: 1; grid-row: 1; }
+  table.cards-sm td:nth-child(3) { grid-column: 2; grid-row: 1; }
+  table.cards-sm td:nth-child(4) { grid-column: 3; grid-row: 1; justify-self: end; }
+  table.cards-sm td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+  table.cards-sm--nopri td:nth-child(3) { grid-column: 3; justify-self: end; }
+  table.cards-sm .title { font-weight: 600; }
+}
+/* The main nav scrolled sideways on phones with the last items cut off mid-word and nothing to show there was more.
+   It wraps onto a second row instead, so every destination is visible. */
+@media (max-width: 700px) {
+  .mainnav { flex-wrap: wrap; overflow: visible; row-gap: 2px; padding-bottom: 4px; }
+  .mainnav a { padding: 8px 10px; }
+}
