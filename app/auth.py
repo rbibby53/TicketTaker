@@ -96,6 +96,18 @@ def grant(request: Request, t: Ticket) -> None:
 # ------------------------------------------------------------------ linking
 
 
+def display_name(claims: dict) -> str:
+    """What to call the person: their preferred name when the sign-in provider sends one (the OIDC
+    `nickname` claim), else their full name. Some providers put the username in `nickname` (Authentik's
+    default profile scope does), and without `preferred_username` this app takes the username from it;
+    either way that is not a preferred name, so it is ignored."""
+    nick = " ".join(str(claims.get("nickname") or "").split())[:40]
+    username = str(claims.get("preferred_username") or "").strip()
+    if nick and username and nick.lower() != username.lower():
+        return nick
+    return (claims.get("name") or "").strip()
+
+
 def upsert_from_claims(db: Session, claims: dict) -> Person:
     s = get_settings()
     sub = claims.get("sub")
@@ -117,7 +129,7 @@ def upsert_from_claims(db: Session, claims: dict) -> Person:
             p.email = email
     p.sub = sub
     p.username = username or p.username
-    p.name = (claims.get("name") or "").strip() or p.name or username or email or "User"
+    p.name = display_name(claims) or p.name or username or email or "User"
     p.is_active = True
     p.last_login = utcnow()
     groups = claims.get("groups")
