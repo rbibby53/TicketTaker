@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 — 2026-12-27
 
 - Sign-in: a person's preferred name (the OIDC `nickname` claim) is used as their name on the desk when the
   sign-in provider sends one. A `nickname` that is only the username (Authentik's default) is ignored.
