@@ -541,3 +541,40 @@ ul.report li { overflow-wrap: anywhere; } /* long file paths in check results */
   .mainnav { flex-wrap: wrap; overflow: visible; row-gap: 2px; padding-bottom: 4px; }
   .mainnav a { padding: 8px 10px; }
 }
+
+/* ---------------------------------------------------------------- admin rows that are small forms
+   Categories and SLAs are real table cells now (each control names its row's form), so the column headings line up
+   with what is under them. On phones each row stacks, with the heading shown above its control. */
+table.form-rows td { vertical-align: middle; padding-left: 6px; padding-right: 6px; }
+table.form-rows th { padding-left: 6px; padding-right: 6px; }
+table.form-rows :is(td, th):first-child { padding-left: 16px; }
+table.form-rows :is(td, th):last-child { padding-right: 16px; }
+table.form-rows td:first-child { width: 30%; min-width: 180px; }
+table.form-rows td.narrow { width: 96px; }
+table.form-rows select { width: auto; max-width: 100%; }
+table.form-rows .check { white-space: nowrap; }
+table.form-rows .rowbtns { justify-content: flex-end; flex-wrap: nowrap; }
+table.form-rows form { display: none; }
+.formrow { padding: 14px 16px 12px; border-bottom: 1px solid var(--border); }
+.formrow:last-child { border-bottom: 0; }
+.formrow .field { margin-bottom: 12px; }
+.formrow-ft { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
+.formrow-ft legend { font-size: 12.5px; color: var(--muted); margin-bottom: 2px; }
+@media (max-width: 700px) {
+  table.stack-sm, table.stack-sm tbody { display: block; }
+  table.stack-sm thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  table.stack-sm tr { display: block; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+  table.stack-sm tr:last-child { border-bottom: 0; }
+  table.stack-sm td, table.stack-sm td.narrow { display: block; width: auto; padding: 0 0 8px; border: 0; white-space: normal; }
+  table.stack-sm td:last-child { padding-bottom: 0; }
+  table.stack-sm td:empty { display: none; }
+  table.stack-sm td[data-label]::before { content: attr(data-label); display: block; font-size: 12.5px; font-weight: 500;
+    color: var(--muted); margin-bottom: 2px; }
+  table.stack-sm td.right { text-align: left; }
+  table.stack-sm .rowbtns { justify-content: flex-start; }
+  /* rows that are forms: the name on its own line, the rest two to a line */
+  table.stack-sm.form-rows tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; align-items: end; }
+  table.stack-sm.form-rows td, table.stack-sm.form-rows td.narrow { padding: 0 0 8px; min-width: 0; width: auto; }
+  table.stack-sm.form-rows td:first-child { grid-column: 1 / -1; }
+  table.stack-sm.form-rows select { width: 100%; }
+}

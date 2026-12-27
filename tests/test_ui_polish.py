@@ -23,3 +23,29 @@ def test_api_errors_stay_json(client):
     r = client.get("/api/no-such-thing")
     assert r.status_code == 404
     assert r.headers["content-type"].startswith("application/json")
+
+
+def test_admin_row_forms_line_up_with_their_headings(client):
+    """Categories and SLAs: every control sits in its own cell and names its row's form."""
+    login(client)
+    for url, n in (("/admin/groups", 5), ("/admin/slas", 8)):
+        html = client.get(url).text
+        table = html[html.index('<table class="list form-rows'):]
+        head = table[:table.index("</thead>")]
+        row = table[table.index("<tbody>"):table.index("</tr>", table.index("<tbody>"))]
+        assert len(re.findall(r"<th[ >]", head)) == n == len(re.findall(r"<td[ >]", row)), url
+        assert 'form="' in row and "colspan" not in row
+
+
+def test_saving_a_category_and_an_sla_from_the_row_forms(client):
+    login(client)
+    token = csrf_of(client.get("/admin/groups").text)
+    r = client.post("/admin/categories", data={"csrf": token, "id": "", "name": "Printers", "group_id": "",
+                                               "sort": "7", "active": "on"}, follow_redirects=False)
+    assert r.status_code == 303
+    assert 'value="Printers"' in client.get("/admin/groups").text
+    r = client.post("/admin/slas", data={"csrf": token, "id": "", "name": "P4 same week", "target": "resolution",
+                                         "kind": "any", "priority": "4", "hours": "40", "schedule": "business"},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    assert 'value="P4 same week"' in client.get("/admin/slas").text
