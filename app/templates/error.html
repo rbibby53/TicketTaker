@@ -5,6 +5,6 @@
 <div class="panel"><div class="bd">
   <h1>{{ title }}</h1>
   {% if detail %}<p>{{ detail }}</p>{% endif %}
-  <div class="actions"><a class="btn" href="{{ '/desk' if user and user.is_agent else '/' }}">Back to {{ 'the dashboard' if user and user.is_agent else 'home' }}</a></div>
+  <div class="actions">{% if retry_url %}<a class="btn primary" href="{{ retry_url }}">Try again</a>{% endif %}<a class="btn" href="{{ '/desk' if user and user.is_agent else '/' }}">Back to {{ 'the dashboard' if user and user.is_agent else 'home' }}</a></div>
 </div></div>
 {% endblock %}

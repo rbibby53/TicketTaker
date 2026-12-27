@@ -2,6 +2,7 @@ import asyncio
 import contextlib
 import logging
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
@@ -122,7 +123,20 @@ def create_app() -> FastAPI:
         if request.url.path.startswith("/api/") or request.method != "GET":
             return JSONResponse({"error": "sign-in required"}, status_code=401)
         nxt = request.url.path + (f"?{request.url.query}" if request.url.query else "")
-        return RedirectResponse(f"/login?next={nxt}", status_code=303)
+        return RedirectResponse(f"/login?next={quote(nxt, safe='/')}", status_code=303)
+
+    @app.exception_handler(auth.ReauthRequired)
+    async def _reauth(request: Request, exc):
+        # Daily re-check of the sign-in (silent while the provider remembers them), on signed-in pages only.
+        if auth.wants_json(request):
+            return JSONResponse({"error": "Your sign-in needs a refresh. Reload the page to keep going."},
+                                status_code=401)
+        nxt = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+        if request.method != "GET":
+            ref = request.headers.get("referer", "")
+            base = get_settings().base_url
+            nxt = ref[len(base):] if ref.startswith(base + "/") else "/"
+        return RedirectResponse(f"/login?next={quote(nxt, safe='/')}", status_code=303)
 
     @app.exception_handler(HTTPException)
     async def _http_error(request: Request, exc: HTTPException):
