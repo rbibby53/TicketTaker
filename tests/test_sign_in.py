@@ -1,5 +1,7 @@
 """Sign-in through the provider: the whole flow against a pretend one, the daily re-check, the provider's
 back-channel logout, and signing out."""
+import base64
+import json
 import time
 from urllib.parse import parse_qs, urlparse
 
@@ -7,6 +9,7 @@ import pytest
 import respx
 from fastapi.testclient import TestClient
 from httpx import Response
+from itsdangerous import TimestampSigner
 from joserfc import jwt
 from joserfc.jwk import OctKey, RSAKey
 from sqlalchemy import select
@@ -86,6 +89,23 @@ def test_daily_recheck_waits_for_a_page_load_and_leaves_the_public_side_alone(cl
     r = client.post("/tickets/new", data={"csrf": csrf_of(form), "title": "x", "description": "y"},
                     headers={"Referer": "http://testserver/tickets/new"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/login?next=/tickets/new"
+
+
+def test_a_session_from_before_the_upgrade_is_rechecked_on_a_page_load(client):
+    from app.config import get_settings
+    login(client)
+    form = client.get("/tickets/new").text
+    # the same session as it was before sign-ins were timed: no auth_at
+    signer = TimestampSigner(get_settings().secret_key)
+    data = json.loads(base64.b64decode(signer.unsign(client.cookies.get("tt_session"))))
+    del data["auth_at"]
+    client.cookies.set("tt_session", signer.sign(base64.b64encode(json.dumps(data).encode())).decode())
+    r = client.post("/tickets/new", data={"csrf": csrf_of(form), "title": "Projector won't turn on",
+                                          "description": "Dead since lunch.", "impact": "3", "urgency": "3"},
+                    follow_redirects=False)
+    assert r.status_code == 303 and "/login" not in r.headers["location"]
+    r = client.get("/desk", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/login?next=/desk"
 
 
 def test_backchannel_logout_ends_that_persons_sessions(client, dbs, provider):

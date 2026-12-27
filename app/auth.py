@@ -91,12 +91,14 @@ def current_user(request: Request, user: Person | None = Depends(optional_user))
     if user is None:
         raise LoginRequired()
     s = get_settings()
-    age = time.time() - float(request.session.get("auth_at") or 0)
+    auth_at = float(request.session.get("auth_at") or 0)
+    age = time.time() - auth_at
     if s.reauth_hours > 0 and age > s.reauth_hours * 3600:
         # The re-check happens on a page load, where nothing is lost. Saving a reply or a form keeps working until
         # the next one, but only for as long again, so a tab left open can't dodge the re-check for ever.
         # Public pages (optional_user) never ask for it: the request form must not depend on the provider.
-        if is_page_load(request) or age > 2 * s.reauth_hours * 3600:
+        # A session from before sign-ins were timed (no auth_at) waits for a page load as well.
+        if is_page_load(request) or (auth_at and age > 2 * s.reauth_hours * 3600):
             raise ReauthRequired()
     return user
 
