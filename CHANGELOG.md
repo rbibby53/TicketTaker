@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.0 — 2026-12-27
+
+- **People are found by nickname or full name.** Someone shown by their nickname keeps their full name from
+  the sign-in provider too, so the ticket search and **Admin → People** find them either way, including a mix
+  such as nickname and surname. Usernames work in the ticket search as well.
+- Agents and admins see the full name beside a nickname in Admin → People, in the assignee and owner lists,
+  and on a ticket's Requester panel. Requesters only ever see the nickname.
+- README: how to send a nickname from Authentik.
+
+Full names are filled in at each person's next sign-in, or within a day by the sign-in re-check.
+
 ## 1.2.0 — 2026-12-27
 
 Sign-in

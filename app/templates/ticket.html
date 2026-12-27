@@ -308,7 +308,7 @@
         <div class="field"><label for="f-group">Assignment group</label>
           <select id="f-group" name="group_id"><option value="">None</option>{% for g in groups %}<option value="{{ g.id }}" {% if t.group_id == g.id %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></div>
         <div class="field"><label for="f-assignee">Assigned to</label>
-          <select id="f-assignee" name="assignee_id"><option value="">Unassigned</option>{% for a in agents %}<option value="{{ a.id }}" {% if t.assignee_id == a.id %}selected{% endif %}>{{ a.label }}</option>{% endfor %}</select></div>
+          <select id="f-assignee" name="assignee_id"><option value="">Unassigned</option>{% for a in agents %}<option value="{{ a.id }}" {% if t.assignee_id == a.id %}selected{% endif %}>{{ a.label_full }}</option>{% endfor %}</select></div>
         <div class="field"><label for="f-cat">Category</label>
           <select id="f-cat" name="category_id"><option value="">None</option>{% for c in categories %}<option value="{{ c.id }}" {% if t.category_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></div>
         <div class="field"><label for="f-proj">Project</label>
@@ -342,7 +342,7 @@
         {% if automated %}
         <p class="mb0"><strong>{{ t.requester.label }}</strong>, the automated server checks. Nobody is emailed about comments here; use work notes, and close the ticket when it's fixed or accepted.</p>
         {% else %}
-        <p class="mb-s"><strong>{{ t.requester.label }}</strong>{% if t.requester.email %}<br><a href="mailto:{{ t.requester.email }}">{{ t.requester.email }}</a>{% endif %}
+        <p class="mb-s"><strong>{{ t.requester.label }}</strong>{% if t.requester.other_name %} <span class="muted">({{ t.requester.other_name }})</span>{% endif %}{% if t.requester.email %}<br><a href="mailto:{{ t.requester.email }}">{{ t.requester.email }}</a>{% endif %}
           {% if not t.requester.sub %}<br><span class="muted">No account (public form)</span>{% endif %}</p>
         <div class="field mb0"><label for="rlink">Requester's private link</label>
           <div class="actions"><input type="text" id="rlink" value="{{ requester_link }}" readonly><button class="btn small" type="button" data-copy="rlink">Copy</button></div></div>

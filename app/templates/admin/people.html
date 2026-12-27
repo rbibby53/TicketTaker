@@ -4,14 +4,14 @@
 <div class="pagehead"><div><h1>Administration</h1></div></div>
 {% include "admin/_nav.html" %}
 <div class="panel">
-  <form class="filters" method="get" action="/admin/people"><div class="f grow"><label for="q">Search</label><input type="search" id="q" name="q" value="{{ q }}" placeholder="Name or email"></div><button class="btn" type="submit">Search</button></form>
+  <form class="filters" method="get" action="/admin/people"><div class="f grow"><label for="q">Search</label><input type="search" id="q" name="q" value="{{ q }}" placeholder="Name, nickname, username or email"></div><button class="btn" type="submit">Search</button></form>
   <div class="bd flush tablewrap">
     <table class="list stack-sm">
       <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Last sign-in</th><th>Settings</th></tr></thead>
       <tbody>
       {% for p in rows %}
       <tr>
-        <td class="title">{{ p.label }}{% if p.username %}<div class="meta">{{ p.username }}</div>{% endif %}</td>
+        <td class="title">{{ p.label }}{% if p.other_name or p.username %}<div class="meta">{{ [p.other_name, p.username] | select | join(" · ") }}</div>{% endif %}</td>
         <td class="meta">{{ p.email or "—" }}</td>
         <td>{% if p.is_admin %}<span class="badge plain">Admin</span>{% elif p.is_agent %}<span class="badge plain">Agent</span>{% elif p.sub %}<span class="meta">Requester</span>{% else %}<span class="meta">Contact (no account)</span>{% endif %}</td>
         <td class="meta nowrap" data-label="Last sign-in">{{ p.last_login | local if p.last_login else "—" }}</td>

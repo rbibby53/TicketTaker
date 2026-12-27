@@ -20,7 +20,7 @@
     <div class="f"><label for="who">Assigned to</label>
       <select id="who" name="who" data-autosubmit>
         <option value="">Anyone</option><option value="me" {% if f.who == 'me' %}selected{% endif %}>Me</option><option value="none" {% if f.who == 'none' %}selected{% endif %}>Unassigned</option>
-        {% for a in agents %}<option value="{{ a.id }}" {% if f.who == (a.id|string) %}selected{% endif %}>{{ a.label }}</option>{% endfor %}
+        {% for a in agents %}<option value="{{ a.id }}" {% if f.who == (a.id|string) %}selected{% endif %}>{{ a.label_full }}</option>{% endfor %}
       </select></div>
     <div class="f"><label for="group">Group</label>
       <select id="group" name="group" data-autosubmit>

@@ -166,6 +166,16 @@ Authentik's `groups` claim lists direct groups only. To count inherited ones, ad
 `{"all_groups": [g.name for g in request.user.all_groups()]}`, add its scope to `OIDC_SCOPES`, and set
 `OIDC_GROUPS_CLAIM=all_groups`.
 
+**Nicknames (optional).** When the provider sends a `nickname`, that is the name shown; the full name (`name`)
+is kept beside it for agents and admins, and searching finds the person by either. Authentik's default
+`profile` mapping sends the username as `nickname`, which is ignored. To send a real one:
+
+1. Set `nickname: Bobby` in the user's **Attributes**.
+2. Under **Customization → Property Mappings**, create a scope mapping with scope name `profile` and the
+   default `profile` mapping's expression, changing its `nickname` line to
+   `"nickname": request.user.attributes.get("nickname") or request.user.username,`.
+3. On the provider, select it in place of the default `profile` mapping.
+
 ### Settings
 
 | Variable | Default | Notes |

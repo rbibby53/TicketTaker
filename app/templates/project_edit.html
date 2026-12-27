@@ -11,7 +11,7 @@
     <div class="field"><label for="description">Description</label><textarea id="description" name="description" class="tall">{{ p.description if p else '' }}</textarea><div class="help">Goals, scope, links. Markdown supported.</div></div>
     <div class="row">
       <div class="field"><label for="state">State</label><select id="state" name="state">{% for k, v in PROJECT_STATES.items() %}<option value="{{ k }}" {% if (p.state if p else 'active') == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
-      <div class="field"><label for="owner_id">Owner</label><select id="owner_id" name="owner_id"><option value="">None</option>{% for a in agents %}<option value="{{ a.id }}" {% if (p.owner_id if p else user.id) == a.id %}selected{% endif %}>{{ a.label }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="owner_id">Owner</label><select id="owner_id" name="owner_id"><option value="">None</option>{% for a in agents %}<option value="{{ a.id }}" {% if (p.owner_id if p else user.id) == a.id %}selected{% endif %}>{{ a.label_full }}</option>{% endfor %}</select></div>
     </div>
     <div class="row">
       <div class="field"><label for="start_date">Start date</label><input type="date" id="start_date" name="start_date" value="{{ p.start_date.isoformat() if p and p.start_date else '' }}"></div>

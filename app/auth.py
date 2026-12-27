@@ -183,6 +183,7 @@ def upsert_from_claims(db: Session, claims: dict) -> Person:
     p.sub = sub
     p.username = username or p.username
     p.name = display_name(claims) or p.name or username or email or "User"
+    p.full_name = " ".join(str(claims.get("name") or "").split())[:200] or p.full_name
     p.is_active = True
     p.last_login = utcnow()
     groups = claim_groups(claims)
