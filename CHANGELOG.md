@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 — 2026-12-27
 
 - **People are found by nickname or full name.** Someone shown by their nickname keeps their full name from
   the sign-in provider too, so the ticket search and **Admin → People** find them either way, including a mix
