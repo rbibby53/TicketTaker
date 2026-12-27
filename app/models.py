@@ -4,7 +4,7 @@ import json
 from datetime import date, datetime, timezone
 
 from sqlalchemy import (Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Table, Text, Column,
-                        UniqueConstraint)
+                        UniqueConstraint, and_, or_, true)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -99,7 +99,8 @@ class Person(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str | None] = mapped_column(String(320), unique=True, index=True)
-    name: Mapped[str] = mapped_column(String(200), default="")
+    name: Mapped[str] = mapped_column(String(200), default="")  # what to call them: nickname, else full name
+    full_name: Mapped[str | None] = mapped_column(String(200))  # the sign-in provider's `name`, whatever `name` shows
     sub: Mapped[str | None] = mapped_column(String(255), unique=True)
     username: Mapped[str | None] = mapped_column(String(150))
     is_agent: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -119,6 +120,23 @@ class Person(Base):
     @property
     def label(self) -> str:
         return self.name or self.username or self.email or f"Person {self.id}"
+
+    @property
+    def other_name(self) -> str:
+        """Their full name when they are shown by a nickname, else "". For agents and admins only."""
+        full = self.full_name or ""
+        return full if full.lower() != self.label.lower() else ""
+
+    @property
+    def label_full(self) -> str:
+        return f"{self.label} ({self.other_name})" if self.other_name else self.label
+
+    @classmethod
+    def matches(cls, q: str):
+        """SQL condition: every word of q is in the person's nickname, full name, username or email, so
+        "Bobby", "Robert Bibby" and "Bobby Bibby" all find the same person."""
+        cols = (cls.name, cls.full_name, cls.username, cls.email)
+        return and_(true(), *[or_(*[c.icontains(w, autoescape=True) for c in cols]) for w in q.split()])
 
     @property
     def sso_groups(self) -> list[str]:

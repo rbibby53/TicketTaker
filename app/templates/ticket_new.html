@@ -31,7 +31,7 @@
       </div>
       <div class="field"><label for="category_id">Category</label><select id="category_id" name="category_id"><option value="">None</option>{% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></div>
       <div class="field"><label for="group_id">Assignment group</label><select id="group_id" name="group_id"><option value="">Default</option>{% for g in groups %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}</select></div>
-      <div class="field"><label for="assignee_id">Assigned to</label><select id="assignee_id" name="assignee_id"><option value="">Unassigned</option>{% for a in agents %}<option value="{{ a.id }}" {% if a.id == user.id %}selected{% endif %}>{{ a.label }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="assignee_id">Assigned to</label><select id="assignee_id" name="assignee_id"><option value="">Unassigned</option>{% for a in agents %}<option value="{{ a.id }}" {% if a.id == user.id %}selected{% endif %}>{{ a.label_full }}</option>{% endfor %}</select></div>
       <div class="field"><label for="project_id">Project</label><select id="project_id" name="project_id"><option value="">None</option>{% for p in projects %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div>
     </div>
     <div class="ft actions"><button class="btn primary" type="submit">Create</button><a class="btn" href="/tickets">Cancel</a></div>

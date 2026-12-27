@@ -228,9 +228,9 @@ async def slas_save(request: Request, user: Person = Depends(require_admin), db:
 @router.get("/people")
 def people(request: Request, q: str = "", user: Person = Depends(require_admin), db: Session = Depends(get_db)):
     stmt = select(Person)
+    q = q.strip()
     if q:
-        like = f"%{q}%"
-        stmt = stmt.where((Person.name.ilike(like)) | (Person.email.ilike(like)) | (Person.username.ilike(like)))
+        stmt = stmt.where(Person.matches(q))
     rows = db.scalars(stmt.order_by(Person.is_agent.desc(), Person.name).limit(300)).all()
     return render(request, "admin/people.html", {"rows": rows, "q": q, "s": get_settings()})
 

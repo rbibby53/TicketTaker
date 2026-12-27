@@ -16,7 +16,7 @@
     </div>
     <div class="formrow-ft">
       <fieldset class="mb0"><legend>Members</legend><div class="choices inline">
-        {% for a in agents %}<label class="check"><input type="checkbox" name="members" value="{{ a.id }}" {% if g and a in g.members %}checked{% endif %}> {{ a.label }}</label>{% else %}<span class="muted">No agents yet: they appear after their first sign-in.</span>{% endfor %}
+        {% for a in agents %}<label class="check"><input type="checkbox" name="members" value="{{ a.id }}" {% if g and a in g.members %}checked{% endif %}> {{ a.label_full }}</label>{% else %}<span class="muted">No agents yet: they appear after their first sign-in.</span>{% endfor %}
       </div></fieldset>
       <div class="actions">{% if g %}<label class="check mb0"><input type="checkbox" name="active" {% if g.active %}checked{% endif %}> Active</label>{% endif %}<button class="btn small {{ '' if g else 'primary' }}" type="submit">{{ "Save" if g else "Add group" }}</button></div>
     </div>

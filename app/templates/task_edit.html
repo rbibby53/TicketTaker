@@ -11,7 +11,7 @@
     <div class="field"><label for="title" class="req">Title</label><input type="text" id="title" name="title" maxlength="200" required></div>
     <div class="field"><label for="description">Description</label><textarea id="description" name="description"></textarea></div>
     <div class="row three">
-      <div class="field"><label for="assignee_id">Assigned to</label><select id="assignee_id" name="assignee_id"><option value="">Unassigned</option>{% for a in agents %}<option value="{{ a.id }}" {% if a.id == user.id %}selected{% endif %}>{{ a.label }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="assignee_id">Assigned to</label><select id="assignee_id" name="assignee_id"><option value="">Unassigned</option>{% for a in agents %}<option value="{{ a.id }}" {% if a.id == user.id %}selected{% endif %}>{{ a.label_full }}</option>{% endfor %}</select></div>
       <div class="field"><label for="priority">Priority</label><select id="priority" name="priority">{% for k, v in PRIORITIES.items() %}<option value="{{ k }}" {% if k == 3 %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
       <div class="field"><label for="due_date">Due date</label><input type="date" id="due_date" name="due_date"></div>
     </div>

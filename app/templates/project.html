@@ -40,7 +40,7 @@
       <form class="quickadd" method="post" action="/tasks/new">
         <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="project_id" value="{{ p.id }}"><input type="hidden" name="back" value="/projects/{{ p.number }}">
         <label class="sr-only" for="qa-title">New task</label><input type="text" id="qa-title" name="title" placeholder="Add a task" required maxlength="200">
-        <label class="sr-only" for="qa-who">Assignee</label><select id="qa-who" name="assignee_id"><option value="">Unassigned</option>{% for a in agents %}<option value="{{ a.id }}" {% if a.id == user.id %}selected{% endif %}>{{ a.label }}</option>{% endfor %}</select>
+        <label class="sr-only" for="qa-who">Assignee</label><select id="qa-who" name="assignee_id"><option value="">Unassigned</option>{% for a in agents %}<option value="{{ a.id }}" {% if a.id == user.id %}selected{% endif %}>{{ a.label_full }}</option>{% endfor %}</select>
         <label class="sr-only" for="qa-due">Due</label><input type="date" id="qa-due" name="due_date">
         <button class="btn" type="submit">{{ icon("plus") }} Add</button>
       </form>

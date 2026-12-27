@@ -123,7 +123,7 @@ def ticket_list(request: Request, user: Person = Depends(require_agent), db: Ses
         like = f"%{q}%"
         stmt = stmt.outerjoin(Person, Ticket.requester_id == Person.id).where(or_(
             Ticket.number.ilike(like), Ticket.title.ilike(like), Ticket.description.ilike(like),
-            Person.email.ilike(like), Person.name.ilike(like)))
+            Person.matches(q)))
     total = db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
     page = max(1, page)
     rows = db.scalars(stmt.order_by(Ticket.priority, Ticket.updated_at.desc())
