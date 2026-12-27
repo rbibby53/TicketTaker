@@ -1,12 +1,12 @@
-<div class="tabs">
-  <a href="/admin" class="{{ 'on' if path == '/admin' }}">Overview</a>
-  <a href="/admin/settings" class="{{ 'on' if path == '/admin/settings' }}">Portal and hours</a>
-  <a href="/admin/groups" class="{{ 'on' if path == '/admin/groups' }}">Groups and categories</a>
-  <a href="/admin/catalog" class="{{ 'on' if path.startswith('/admin/catalog') }}">Catalog</a>
-  <a href="/admin/slas" class="{{ 'on' if path == '/admin/slas' }}">SLAs</a>
-  <a href="/admin/ai" class="{{ 'on' if path == '/admin/ai' }}">AI assistant</a>
-  <a href="/admin/checks" class="{{ 'on' if path == '/admin/checks' }}">Server checks</a>
-  <a href="/admin/people" class="{{ 'on' if path == '/admin/people' }}">People</a>
-  <a href="/admin/outbox" class="{{ 'on' if path == '/admin/outbox' }}">Outbox</a>
-  <a href="/admin/backups" class="{{ 'on' if path == '/admin/backups' }}">Backups</a>
-</div>
+<nav class="tabs" aria-label="Administration">
+  <a href="/admin"{% if path == '/admin' %} class="on" aria-current="page"{% endif %}>Overview</a>
+  <a href="/admin/settings"{% if path == '/admin/settings' %} class="on" aria-current="page"{% endif %}>Portal and hours</a>
+  <a href="/admin/groups"{% if path == '/admin/groups' %} class="on" aria-current="page"{% endif %}>Groups and categories</a>
+  <a href="/admin/catalog"{% if path.startswith('/admin/catalog') %} class="on" aria-current="page"{% endif %}>Catalog</a>
+  <a href="/admin/slas"{% if path == '/admin/slas' %} class="on" aria-current="page"{% endif %}>SLAs</a>
+  <a href="/admin/ai"{% if path == '/admin/ai' %} class="on" aria-current="page"{% endif %}>AI assistant</a>
+  <a href="/admin/checks"{% if path == '/admin/checks' %} class="on" aria-current="page"{% endif %}>Server checks</a>
+  <a href="/admin/people"{% if path == '/admin/people' %} class="on" aria-current="page"{% endif %}>People</a>
+  <a href="/admin/outbox"{% if path == '/admin/outbox' %} class="on" aria-current="page"{% endif %}>Outbox</a>
+  <a href="/admin/backups"{% if path == '/admin/backups' %} class="on" aria-current="page"{% endif %}>Backups</a>
+</nav>

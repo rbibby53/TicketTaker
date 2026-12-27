@@ -122,6 +122,17 @@
     });
   });
 
+  /* a form that came back with problems: tie each message to its field for screen readers, and put the cursor in
+     the first one so nobody has to hunt for it (on a phone the first problem is often off-screen) */
+  $$(".field.has-err").forEach((f, i) => {
+    const msg = $(".err", f), ctl = $("input:not([type=hidden]), select, textarea", f);
+    if (!msg || !ctl) return;
+    msg.id = msg.id || "err-" + i;
+    ctl.setAttribute("aria-invalid", "true");
+    ctl.setAttribute("aria-describedby", ((ctl.getAttribute("aria-describedby") || "") + " " + msg.id).trim());
+    if (i === 0) ctl.focus();
+  });
+
   $$("input[type=file][data-names]").forEach((inp) => {
     const out = document.getElementById(inp.dataset.names);
     inp.addEventListener("change", () => {
@@ -147,9 +158,15 @@
       (kids || []).forEach((k) => n.appendChild(k));
       return n;
     };
+    /* each label is tied to its control, so a screen reader says which box "Type" or "Hint" belongs to */
+    let uid = 0;
     const field = (label, input, help) => {
-      const f = el("div", { className: "field" }, [el("label", { text: label }), input]);
-      if (help) f.appendChild(el("div", { className: "help", text: help }));
+      input.id = "fb-" + (++uid);
+      const f = el("div", { className: "field" }, [el("label", { text: label, htmlFor: input.id }), input]);
+      if (help) {
+        f.appendChild(el("div", { className: "help", text: help, id: input.id + "-help" }));
+        input.setAttribute("aria-describedby", input.id + "-help");
+      }
       return f;
     };
 
@@ -171,19 +188,18 @@
         ];
         if (["select", "radio", "multi"].includes(f.type)) {
           const opts = el("textarea", { value: (f.options || []).join("\n"), rows: 3, placeholder: "One choice per line" });
-          opts.style.minHeight = "80px";
           opts.addEventListener("input", () => { f.options = opts.value.split("\n").map((s) => s.trim()).filter(Boolean); save(); });
           kids.push(field("Choices", opts, "One per line."));
         }
-        const up = el("button", { type: "button", className: "btn small", text: "Move up", disabled: i === 0 });
+        const what = f.label ? "\u201c" + f.label + "\u201d" : "question " + (i + 1);
+        const up = el("button", { type: "button", className: "btn small", text: "Move up", disabled: i === 0, "aria-label": "Move " + what + " up" });
         up.addEventListener("click", () => { [fields[i - 1], fields[i]] = [fields[i], fields[i - 1]]; save(); draw(); });
-        const down = el("button", { type: "button", className: "btn small", text: "Move down", disabled: i === fields.length - 1 });
+        const down = el("button", { type: "button", className: "btn small", text: "Move down", disabled: i === fields.length - 1, "aria-label": "Move " + what + " down" });
         down.addEventListener("click", () => { [fields[i + 1], fields[i]] = [fields[i], fields[i + 1]]; save(); draw(); });
-        const del = el("button", { type: "button", className: "btn small danger", text: "Remove" });
+        const del = el("button", { type: "button", className: "btn small danger", text: "Remove", "aria-label": "Remove " + what });
         del.addEventListener("click", () => { fields.splice(i, 1); save(); draw(); });
         const reqLabel = el("label", { className: "check" }, [req, document.createTextNode("Required")]);
         kids.push(el("div", { className: "fb-tools" }, [reqLabel, up, down, del]));
-        reqLabel.style.marginRight = "auto";
         fb.appendChild(el("div", { className: "fb-row" }, kids));
       });
     }

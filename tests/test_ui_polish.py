@@ -25,6 +25,13 @@ def test_api_errors_stay_json(client):
     assert r.headers["content-type"].startswith("application/json")
 
 
+def test_pages_have_a_skip_link_and_mark_the_current_page(client):
+    r = client.get("/report")
+    assert '<a class="skip" href="#main">' in r.text and 'id="main"' in r.text
+    assert re.search(r'<a href="/report" class="on" aria-current="page">', r.text)
+    assert r.text.count('aria-current="page"') == 1
+
+
 def test_admin_row_forms_line_up_with_their_headings(client):
     """Categories and SLAs: every control sits in its own cell and names its row's form."""
     login(client)
