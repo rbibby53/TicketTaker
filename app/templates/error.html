@@ -5,6 +5,11 @@
 <div class="panel"><div class="bd">
   <h1>{{ title }}</h1>
   {% if detail %}<p>{{ detail }}</p>{% endif %}
-  <div class="actions"><a class="btn" href="{{ '/desk' if user and user.is_agent else '/' }}">Back to {{ 'the dashboard' if user and user.is_agent else 'home' }}</a></div>
+  <div class="actions">
+    {% if retry_url %}<a class="btn primary" href="{{ retry_url }}">Try again</a>{% endif %}
+    <a class="btn{{ '' if retry_url else ' primary' }}" href="{{ '/desk' if user and user.is_agent else '/' }}">Back to {{ 'the dashboard' if user and user.is_agent else 'home' }}</a>
+    {% if not user and status == 403 %}<a class="btn" href="/login?next={{ path | urlencode }}">Sign in</a>{% endif %}
+    {% if not (user and user.is_agent) and status == 404 %}<a class="btn" href="{{ '/my' if user else '/find' }}">Find my tickets</a>{% endif %}
+  </div>
 </div></div>
 {% endblock %}

@@ -6,21 +6,21 @@
 <div class="panel">
   <form class="filters" method="get" action="/admin/people"><div class="f grow"><label for="q">Search</label><input type="search" id="q" name="q" value="{{ q }}" placeholder="Name or email"></div><button class="btn" type="submit">Search</button></form>
   <div class="bd flush tablewrap">
-    <table class="list">
-      <thead><tr><th>Name</th><th>Email</th><th>Role</th><th class="hide-sm">Last sign-in</th><th>Settings</th></tr></thead>
+    <table class="list stack-sm">
+      <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Last sign-in</th><th>Settings</th></tr></thead>
       <tbody>
       {% for p in rows %}
       <tr>
         <td class="title">{{ p.label }}{% if p.username %}<div class="meta">{{ p.username }}</div>{% endif %}</td>
         <td class="meta">{{ p.email or "—" }}</td>
         <td>{% if p.is_admin %}<span class="badge plain">Admin</span>{% elif p.is_agent %}<span class="badge plain">Agent</span>{% elif p.sub %}<span class="meta">Requester</span>{% else %}<span class="meta">Contact (no account)</span>{% endif %}</td>
-        <td class="meta hide-sm nowrap">{{ p.last_login | local if p.last_login else "—" }}</td>
+        <td class="meta nowrap" data-label="Last sign-in">{{ p.last_login | local if p.last_login else "—" }}</td>
         <td>
           <form method="post" action="/admin/people/{{ p.id }}" class="actions">
             <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="name" value="{{ p.name }}">
-            <label class="check mb0"><input type="checkbox" name="notify" {% if p.notify %}checked{% endif %}> Email</label>
-            {% if p.id != user.id %}<label class="check mb0"><input type="checkbox" name="is_active" {% if p.is_active %}checked{% endif %}> Active</label>{% else %}<input type="hidden" name="is_active" value="on">{% endif %}
-            <button class="btn small" type="submit">Save</button>
+            <label class="check mb0"><input type="checkbox" name="notify" {% if p.notify %}checked{% endif %}> <span>Email<span class="sr-only"> notifications for {{ p.label }}</span></span></label>
+            {% if p.id != user.id %}<label class="check mb0"><input type="checkbox" name="is_active" {% if p.is_active %}checked{% endif %}> <span>Active<span class="sr-only">: {{ p.label }} can sign in</span></span></label>{% else %}<input type="hidden" name="is_active" value="on">{% endif %}
+            <button class="btn small" type="submit">Save<span class="sr-only"> {{ p.label }}</span></button>
           </form>
         </td>
       </tr>

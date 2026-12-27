@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     oidc_agent_group: str = ""   # members work tickets and projects
     oidc_admin_group: str = ""   # members also manage settings (admins are agents too)
     oidc_allowed_group: str = ""  # optional extra gate; empty = whoever the provider lets through
+    oidc_groups_claim: str = "groups"  # claim holding group names (e.g. a custom one with inherited groups)
+    reauth_hours: int = 24  # re-check sign-in (and so roles) at least this often on signed-in pages; 0 = never
 
     # Outgoing mail (send only). Empty SMTP_HOST = mail is recorded in the outbox but not sent.
     smtp_host: str = ""

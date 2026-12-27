@@ -6,7 +6,7 @@
   <div><h1>My tickets</h1><div class="sub">Tickets you opened or that were opened for you.</div></div>
   <div class="actions"><a class="btn" href="/catalog">Submit a request</a><a class="btn primary" href="/report">Report an issue</a></div>
 </div>
-<div class="tabs"><a href="/my" class="{{ 'on' if show != 'all' }}">Open and resolved</a><a href="/my?show=all" class="{{ 'on' if show == 'all' }}">All</a></div>
+<div class="tabs"><a href="/my"{% if show != 'all' %} class="on" aria-current="page"{% endif %}>Open and resolved</a><a href="/my?show=all"{% if show == 'all' %} class="on" aria-current="page"{% endif %}>All</a></div>
 <div class="panel">
   <div class="bd flush tablewrap">
     {% if rows %}

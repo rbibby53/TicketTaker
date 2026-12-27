@@ -6,7 +6,7 @@
   <div><h1>Projects</h1><div class="sub">Ongoing work, broken into tasks.</div></div>
   <div class="actions"><a class="btn primary" href="/projects/new">{{ icon("plus") }} New project</a></div>
 </div>
-<div class="tabs"><a href="/projects" class="{{ 'on' if show == 'open' }}">Open</a><a href="/projects?show=all" class="{{ 'on' if show != 'open' }}">All</a></div>
+<div class="tabs"><a href="/projects"{% if show == 'open' %} class="on" aria-current="page"{% endif %}>Open</a><a href="/projects?show=all"{% if show != 'open' %} class="on" aria-current="page"{% endif %}>All</a></div>
 <div class="panel">
   <div class="bd flush tablewrap">
     {% if rows %}

@@ -3,7 +3,7 @@
 import json
 from datetime import date, datetime, timezone
 
-from sqlalchemy import (Boolean, Date, DateTime, ForeignKey, Integer, String, Table, Text, Column,
+from sqlalchemy import (Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Table, Text, Column,
                         UniqueConstraint)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -109,6 +109,9 @@ class Person(Base):
     is_bot: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # the AI assistant's own account
     groups_json: Mapped[str] = mapped_column(Text, default="[]")
     last_login: Mapped[datetime | None] = mapped_column(DateTime)
+    # When the sign-in provider last said this person signed out (back-channel logout), as a Unix time.
+    # Sessions that began before it no longer count.
+    signed_out_at: Mapped[float | None] = mapped_column(Float)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     groups: Mapped[list["Group"]] = relationship(secondary=group_members, back_populates="members")

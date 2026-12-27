@@ -10,25 +10,27 @@
 <script src="/static/app.js?v={{ V }}" defer></script>
 </head>
 <body>
+<a class="skip" href="#main">Skip to the page content</a>
 {% set agent = user and user.is_agent %}
 <header class="topbar">
   <div class="wrap inner">
     <a class="wordmark" href="{{ '/desk' if agent else '/' }}"><svg aria-hidden="true"><use href="/static/icons.svg?v={{ V }}#logo"></use></svg>{{ portal.support_name }}</a>
     <nav class="mainnav" aria-label="Main">
+      {% macro nav(href, label, on) %}<a href="{{ href }}"{% if on %} class="on" aria-current="page"{% endif %}>{{ label }}</a>{% endmacro %}
       {% if agent %}
-        <a href="/desk" class="{{ 'on' if path == '/desk' }}">Dashboard</a>
-        <a href="/tickets" class="{{ 'on' if path.startswith('/tickets') }}">Tickets</a>
-        <a href="/projects" class="{{ 'on' if path.startswith('/projects') }}">Projects</a>
-        <a href="/tasks" class="{{ 'on' if path.startswith('/tasks') }}">Tasks</a>
-        <a href="/kb" class="{{ 'on' if path.startswith('/kb') }}">Knowledge</a>
-        <a href="/" class="{{ 'on' if path in ('/', '/report', '/catalog') or path.startswith('/catalog/') }}">Portal</a>
-        {% if user.is_admin %}<a href="/rocky" class="{{ 'on' if path.startswith('/rocky') }}">Ask {{ portal.assistant_name or "Rocky" }}</a><a href="/admin" class="{{ 'on' if path.startswith('/admin') }}">Admin</a>{% endif %}
+        {{ nav("/desk", "Dashboard", path == "/desk") }}
+        {{ nav("/tickets", "Tickets", path.startswith("/tickets")) }}
+        {{ nav("/projects", "Projects", path.startswith("/projects")) }}
+        {{ nav("/tasks", "Tasks", path.startswith("/tasks")) }}
+        {{ nav("/kb", "Knowledge", path.startswith("/kb")) }}
+        {{ nav("/", "Portal", path in ("/", "/report", "/catalog") or path.startswith("/catalog/")) }}
+        {% if user.is_admin %}{{ nav("/rocky", "Ask " ~ (portal.assistant_name or "Rocky"), path.startswith("/rocky")) }}{{ nav("/admin", "Admin", path.startswith("/admin")) }}{% endif %}
       {% else %}
-        <a href="/" class="{{ 'on' if path == '/' }}">Home</a>
-        <a href="/report" class="{{ 'on' if path == '/report' }}">Report an issue</a>
-        <a href="/catalog" class="{{ 'on' if path.startswith('/catalog') }}">Request catalog</a>
-        <a href="/kb" class="{{ 'on' if path.startswith('/kb') }}">Knowledge base</a>
-        <a href="{{ '/my' if user else '/find' }}" class="{{ 'on' if path in ('/my', '/find') or path.startswith('/t/') }}">My tickets</a>
+        {{ nav("/", "Home", path == "/") }}
+        {{ nav("/report", "Report an issue", path == "/report") }}
+        {{ nav("/catalog", "Request catalog", path.startswith("/catalog")) }}
+        {{ nav("/kb", "Knowledge base", path.startswith("/kb")) }}
+        {{ nav("/my" if user else "/find", "My tickets", path in ("/my", "/find") or path.startswith("/t/")) }}
       {% endif %}
     </nav>
     {% if agent %}
@@ -49,9 +51,9 @@
   </div>
 </header>
 {% block hero %}{% endblock %}
-<main>
+<main id="main" tabindex="-1">
   <div class="wrap {% block wrapclass %}{% endblock %}">
-    {% if flash %}<div class="notice {{ 'error' if flash.kind == 'error' else 'ok' }}" role="status"><p>{{ flash.message }}</p></div>{% endif %}
+    {% if flash %}<div class="notice {{ 'error' if flash.kind == 'error' else 'ok' }}" role="{{ 'alert' if flash.kind == 'error' else 'status' }}"><p>{{ flash.message }}</p></div>{% endif %}
     {% block content %}{% endblock %}
   </div>
 </main>

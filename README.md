@@ -151,8 +151,20 @@ Sign-in is OpenID Connect (tested with Authentik). Redirect URI: `<BASE_URL>/aut
 | Agent | members of `OIDC_AGENT_GROUP` | work tickets, projects, tasks, write KB articles |
 | Admin | members of `OIDC_ADMIN_GROUP` | everything, plus settings, catalog, SLAs, outbox, backups |
 
-Roles are refreshed at every sign-in. Someone who used the public form and later signs in with the same email
-address sees their earlier tickets.
+Roles are refreshed at every sign-in, and sign-in is re-checked every `REAUTH_HOURS` (24 by default). The
+re-check is silent while the provider still knows the person, and it waits for a page load, so a reply being
+typed is never lost to it. Public pages never ask for it: the request form keeps working when the provider is
+down. Someone who used the public form and later signs in with the same email address sees their earlier
+tickets.
+
+**Sign-out from the provider (optional, recommended).** On the Authentik provider set **Logout URI** to
+`<BASE_URL>/auth/backchannel-logout` and **Logout method** to **Back-channel** (Authentik 2025.8 or newer).
+Authentik then tells TicketTaker when someone signs out of it, is deactivated, or has their session ended, and
+that person is signed out here at once. **Sign out** in TicketTaker also ends the session at the provider.
+
+Authentik's `groups` claim lists direct groups only. To count inherited ones, add a scope mapping returning
+`{"all_groups": [g.name for g in request.user.all_groups()]}`, add its scope to `OIDC_SCOPES`, and set
+`OIDC_GROUPS_CLAIM=all_groups`.
 
 ### Settings
 
@@ -162,6 +174,9 @@ address sees their earlier tickets.
 | `SECRET_KEY` | (required) | Signs sessions and requester links |
 | `TIMEZONE` | `America/New_York` | Business hours and display times |
 | `OIDC_ALLOWED_GROUP` | empty | Optional extra gate on sign-in |
+| `OIDC_SCOPES` | `openid profile email` | Scopes asked for at sign-in |
+| `OIDC_GROUPS_CLAIM` | `groups` | Claim holding the group names |
+| `REAUTH_HOURS` | 24 | Re-check sign-in (and roles) at least this often, on the next signed-in page load. `0` = never |
 | `SMTP_HOST` | empty | Empty = mail is recorded in the outbox but not sent |
 | `MAX_UPLOAD_MB` / `MAX_FILES_PER_POST` | 25 / 10 | Per file / per post |
 | `PUBLIC_RATE_PER_HOUR` / `_PER_DAY` | 5 / 20 | Public submissions per IP |

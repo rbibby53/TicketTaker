@@ -6,25 +6,24 @@
 <div class="notice info"><p>Each ticket gets the best-matching <strong>response</strong> SLA (stops at the first comment to the requester or when work starts) and <strong>resolution</strong> SLA (stops at Resolved). Both pause while the ticket is On hold and switch when the priority changes. Agents are emailed at 75% and at breach; admins also on breach. Business hours: {{ bh_days }}, {{ bh.start }}–{{ bh.end }} (<a href="/admin/settings">change</a>).</p></div>
 <div class="panel">
   <div class="bd flush tablewrap">
-    <table class="list">
-      <thead><tr><th>Name</th><th>Clock</th><th>Applies to</th><th>Priority</th><th>Target (hours)</th><th>Schedule</th><th>Active</th><th></th></tr></thead>
+    <table class="list form-rows stack-sm">
+      <thead><tr><th>Name</th><th>Clock</th><th>Applies to</th><th>Priority</th><th>Target (hours)</th><th>Schedule</th><th>Active</th><th><span class="sr-only">Save or delete</span></th></tr></thead>
       <tbody>
       {% for d in rows + [None] %}
+      {% set f = "sf" ~ loop.index %}
       <tr>
-        <td colspan="8">
-          <form method="post" action="/admin/slas" class="actions">
-            <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ d.id if d else '' }}">
-            <label class="sr-only" for="sn{{ loop.index }}">Name</label><input class="w-auto" type="text" id="sn{{ loop.index }}" name="name" value="{{ d.name if d else '' }}" placeholder="New SLA name" {% if d %}required{% endif %} size="30">
-            <label class="sr-only" for="st{{ loop.index }}">Clock</label><select class="w-auto" id="st{{ loop.index }}" name="target"><option value="response" {% if d and d.target == 'response' %}selected{% endif %}>Response</option><option value="resolution" {% if not d or d.target == 'resolution' %}selected{% endif %}>Resolution</option></select>
-            <label class="sr-only" for="sk{{ loop.index }}">Applies to</label><select class="w-auto" id="sk{{ loop.index }}" name="kind"><option value="any">Incidents and requests</option><option value="incident" {% if d and d.kind == 'incident' %}selected{% endif %}>Incidents</option><option value="request" {% if d and d.kind == 'request' %}selected{% endif %}>Requests</option></select>
-            <label class="sr-only" for="sp{{ loop.index }}">Priority</label><select class="w-auto" id="sp{{ loop.index }}" name="priority"><option value="0">Any priority</option>{% for k, v in PRIORITIES.items() %}<option value="{{ k }}" {% if d and d.priority == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
-            <label class="sr-only" for="sh{{ loop.index }}">Hours</label><input class="w-auto" type="number" id="sh{{ loop.index }}" name="hours" step="0.25" min="0.25" value="{{ (d.minutes / 60) | round(2) if d else '' }}" placeholder="hours">
-            <label class="sr-only" for="ss{{ loop.index }}">Schedule</label><select class="w-auto" id="ss{{ loop.index }}" name="schedule"><option value="business">Business hours</option><option value="24x7" {% if d and d.schedule == '24x7' %}selected{% endif %}>24x7</option></select>
-            {% if d %}<label class="check mb0"><input type="checkbox" name="active" {% if d.active %}checked{% endif %}> Active</label>{% endif %}
-            <button class="btn small {{ '' if d else 'primary' }}" type="submit">{{ "Save" if d else "Add SLA" }}</button>
-            {% if d %}<button class="btn small danger" type="submit" name="action" value="delete" data-confirm="Delete {{ d.name }}?">Delete</button>{% endif %}
-          </form>
-        </td>
+        <td data-label="{{ 'Name' if d else 'New SLA' }}">
+          <form method="post" action="/admin/slas" id="{{ f }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ d.id if d else '' }}"></form>
+          <label class="sr-only" for="sn{{ loop.index }}">{{ "Name" if d else "New SLA name" }}</label><input form="{{ f }}" type="text" id="sn{{ loop.index }}" name="name" value="{{ d.name if d else '' }}" placeholder="New SLA name" {% if d %}required{% endif %}></td>
+        <td data-label="Clock"><label class="sr-only" for="st{{ loop.index }}">Clock</label><select form="{{ f }}" id="st{{ loop.index }}" name="target"><option value="response" {% if d and d.target == 'response' %}selected{% endif %}>Response</option><option value="resolution" {% if not d or d.target == 'resolution' %}selected{% endif %}>Resolution</option></select></td>
+        <td data-label="Applies to"><label class="sr-only" for="sk{{ loop.index }}">Applies to</label><select form="{{ f }}" id="sk{{ loop.index }}" name="kind"><option value="any">Incidents and requests</option><option value="incident" {% if d and d.kind == 'incident' %}selected{% endif %}>Incidents</option><option value="request" {% if d and d.kind == 'request' %}selected{% endif %}>Requests</option></select></td>
+        <td data-label="Priority"><label class="sr-only" for="sp{{ loop.index }}">Priority</label><select form="{{ f }}" id="sp{{ loop.index }}" name="priority"><option value="0">Any priority</option>{% for k, v in PRIORITIES.items() %}<option value="{{ k }}" {% if d and d.priority == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></td>
+        <td data-label="Target (hours)" class="narrow"><label class="sr-only" for="sh{{ loop.index }}">Target in hours</label><input form="{{ f }}" type="number" id="sh{{ loop.index }}" name="hours" step="0.25" min="0.25" value="{{ (d.minutes / 60) | round(2) if d else '' }}" placeholder="hours" inputmode="decimal"></td>
+        <td data-label="Schedule"><label class="sr-only" for="ss{{ loop.index }}">Schedule</label><select form="{{ f }}" id="ss{{ loop.index }}" name="schedule"><option value="business">Business hours</option><option value="24x7" {% if d and d.schedule == '24x7' %}selected{% endif %}>24x7</option></select></td>
+        <td>{% if d %}<label class="check mb0"><input form="{{ f }}" type="checkbox" name="active" {% if d.active %}checked{% endif %}> Active</label>{% endif %}</td>
+        <td class="right"><div class="actions rowbtns">
+          <button form="{{ f }}" class="btn small {{ '' if d else 'primary' }}" type="submit">{{ "Save" if d else "Add SLA" }}</button>
+          {% if d %}<button form="{{ f }}" class="btn small danger" type="submit" name="action" value="delete" data-confirm="Delete {{ d.name }}?">Delete</button>{% endif %}</div></td>
       </tr>
       {% endfor %}
       </tbody>

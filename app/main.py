@@ -2,10 +2,12 @@ import asyncio
 import contextlib
 import logging
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import assistant, auth, backup, mail, monitor, ops, seed, sla, tickets, triage, weekly
@@ -122,16 +124,33 @@ def create_app() -> FastAPI:
         if request.url.path.startswith("/api/") or request.method != "GET":
             return JSONResponse({"error": "sign-in required"}, status_code=401)
         nxt = request.url.path + (f"?{request.url.query}" if request.url.query else "")
-        return RedirectResponse(f"/login?next={nxt}", status_code=303)
+        return RedirectResponse(f"/login?next={quote(nxt, safe='/')}", status_code=303)
 
-    @app.exception_handler(HTTPException)
-    async def _http_error(request: Request, exc: HTTPException):
+    @app.exception_handler(auth.ReauthRequired)
+    async def _reauth(request: Request, exc):
+        # Daily re-check of the sign-in (silent while the provider remembers them), on signed-in pages only.
+        if auth.wants_json(request):
+            return JSONResponse({"error": "Your sign-in needs a refresh. Reload the page to keep going."},
+                                status_code=401)
+        nxt = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+        if request.method != "GET":
+            ref = request.headers.get("referer", "")
+            base = get_settings().base_url
+            nxt = ref[len(base):] if ref.startswith(base + "/") else "/"
+        return RedirectResponse(f"/login?next={quote(nxt, safe='/')}", status_code=303)
+
+    # Starlette's own errors too (an unknown address, the wrong method), which otherwise came back as raw JSON.
+    @app.exception_handler(StarletteHTTPException)
+    async def _http_error(request: Request, exc: StarletteHTTPException):
         if request.url.path.startswith("/api/") or request.headers.get("accept", "").startswith("application/json"):
             return JSONResponse({"error": exc.detail}, status_code=exc.status_code)
-        titles = {400: "Something's not right", 403: "Not allowed", 404: "Not found", 413: "Too large",
-                  429: "Slow down"}
-        return render(request, "error.html", {"title": titles.get(exc.status_code, "Error"), "detail": exc.detail},
-                      exc.status_code)
+        titles = {400: "Something's not right", 403: "Not allowed", 404: "Page not found",
+                  405: "That doesn't open on its own", 413: "Too large", 429: "Slow down"}
+        details = {"Not Found": "There's nothing at this address. The link may be incomplete, or the page has moved.",
+                   "Method Not Allowed": "This address only works from a button or form on the site."}
+        return render(request, "error.html", {"title": titles.get(exc.status_code, "Error"),
+                                              "detail": details.get(exc.detail, exc.detail),
+                                              "status": exc.status_code}, exc.status_code)
 
     max_body = (s.max_upload_mb * s.max_files_per_post + 10) * 1024 * 1024
     form_action = "'self'" + (f" {s.oidc_origin}" if s.oidc_origin else "")
