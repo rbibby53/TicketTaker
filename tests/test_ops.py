@@ -1,6 +1,8 @@
 """Troubleshooting actions with the SSH transport faked (ops.call) and runs executed inline."""
 
 import json
+import re
+from pathlib import Path
 
 import pytest
 from sqlalchemy import select
@@ -210,3 +212,13 @@ def test_text_in_several_places_of_one_file_offers_every_place(client, anon, dbs
                                                    "replace": "technology enthusiast", "sha": "abc123"})
     app_call = [x for x in servers.calls if x[1] == "site-apply"][-1]
     assert json.loads(__import__("base64").urlsafe_b64decode(app_call[2][1]))["all"] is True
+
+
+def test_scanner_paths_are_not_site_problems():
+    """The helper's PROBE pattern: scanner requests stay out of site reports, real missing files stay in."""
+    php = (Path(__file__).parent.parent / "ops" / "tt-ops.php").read_text()
+    probe = re.compile(re.search(r"const PROBE = '#(.+)#i';", php).group(1), re.I)
+    for path in ("/info.php", "/info.php.bak", "/phpinfo.php", "/_profiler/phpinfo", "/_profiler/open", "/.env"):
+        assert probe.search(path), path
+    for path in ("/favicon.ico", "/robots.txt", "/about.php", "/info/", "/saints/profile.html"):
+        assert not probe.search(path), path

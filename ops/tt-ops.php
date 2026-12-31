@@ -46,7 +46,7 @@ const EDIT_EXT = ['html', 'htm', 'php', 'json', 'md', 'txt'];
 const SKIP_DIRS = ['node_modules', 'vendor', 'history', '_private', 'backups', 'backup', '.git', 'uploads', 'cache'];
 const MAX_FILE = 2_000_000;
 // requests from vulnerability scanners: excluded from a site's error report
-const PROBE = '#(wp-|wordpress|xmlrpc|\.env|\.git|phpmyadmin|cgi-bin|/\.well-known/(?!acme)|\.aws|/vendor/|/actuator|/boaform|\.sql|\.bak|/admin\.php|/config\.|\.ya?ml$|serviceaccount|service-account|appsettings|credentials|secrets?\.|auth\.json|\.key$|id_rsa|\.pem$|/setup/|/install|\.DS_Store|/server-status|/console|/telescope|/debug)#i';
+const PROBE = '#(wp-|wordpress|xmlrpc|\.env|\.git|phpmyadmin|cgi-bin|/\.well-known/(?!acme)|\.aws|/vendor/|/actuator|/boaform|\.sql|\.bak|/admin\.php|/config\.|\.ya?ml$|serviceaccount|service-account|appsettings|credentials|secrets?\.|auth\.json|\.key$|id_rsa|\.pem$|/setup/|/install|\.DS_Store|/server-status|/console|/telescope|/debug|/info\.php|phpinfo|/_profiler)#i';
 
 umask(022);
 openlog('tt-ops', 0, LOG_USER);
