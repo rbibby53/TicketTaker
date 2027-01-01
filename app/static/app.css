@@ -647,3 +647,7 @@ table.form-rows form { display: none; }
   table.stack-sm.form-rows td:first-child { grid-column: 1 / -1; }
   table.stack-sm.form-rows select { width: 100%; }
 }
+
+/* Weekly report: Claude's "what matters this week" above the per-server sections */
+.brief { border-left: 3px solid var(--accent, currentColor); padding: 2px 0 2px 14px; margin: 0 0 18px; }
+.brief ul { margin: 0 0 .8em; padding-left: 1.2em; }

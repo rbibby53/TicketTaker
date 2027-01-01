@@ -236,11 +236,17 @@ def run(by: str = "schedule") -> dict | None:
                        "items": monitor.items_for(db, problems, res), "errors": errors, "report": report, **res}
             summary["cleared_items"] = [f"{num} · {title}" for num, title in
                                         db.execute(select(Ticket.number, Ticket.title).where(Ticket.number.in_(res["cleared"])))]
+            from . import diagnose
+
+            brief = diagnose.weekly_brief(db, summary)
+            if brief:
+                summary["brief"] = brief
             appsettings.put(db, "weekly_last", summary)
             appsettings.put(db, "weekly_last_date", datetime.now(get_settings().tz).date().isoformat())
             _email(db, summary)
             db.commit()
         log.info("Weekly check: %s", json.dumps({k: v for k, v in summary.items() if k != "report"}))
+        diagnose.start(res["opened"], problems)
         return summary
     finally:
         _running.release()
@@ -272,6 +278,11 @@ def email_parts(summary: dict) -> tuple[str, list[str], list[tuple[str, list[str
         lines.append(f"{plural(len(accepted), 'known problem is', 'known problems are')} still there but accepted "
                      "(the ticket was closed while it was present).")
     sections: list[tuple[str, list[str]]] = []
+    brief = summary.get("brief")
+    if brief:
+        lines.append(brief["headline"])
+        if brief.get("points"):
+            sections.append((f"What matters this week (written by {brief.get('model') or 'Claude'}; check it against the report)", brief["points"]))
     if todo:
         sections.append(("To look at", todo))
     if summary.get("cleared_items"):

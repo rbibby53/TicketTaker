@@ -274,6 +274,9 @@ def run(confirm_after: int = 300, by: str = "schedule") -> dict | None:
             appsettings.put(db, "monitor_last_date", datetime.now(get_settings().tz).date().isoformat())
             db.commit()
         log.info("Nightly check: %s", json.dumps(summary))
+        from . import diagnose
+
+        diagnose.start(res["opened"], problems)
         return summary
     finally:
         _running.release()

@@ -84,6 +84,13 @@ with or without an account; agents work tickets against SLAs and track projects 
   open tickets the same way. A report covering everything is emailed to every admin and kept under Admin → Server checks.
 - Closing a ticket while the problem is still there means "accepted": no new ticket until the problem goes away
   and comes back. Counters that only grow (reallocated sectors, CRC errors) open a new ticket when the number rises.
+- **Rocky's first look (optional, needs Claude).** The checks decide what is a problem with fixed rules; with
+  `ANTHROPIC_API_KEY` set, Claude then reads the check's own output for each *new* ticket and adds a work note: the
+  likely cause with a confidence, what points to it, next steps, whether Rocky could restart something if you ask,
+  and what to watch for. The weekly report and email also open with a short "what matters this week". Neither
+  changes a ticket or a server, both can be wrong and say so, and both can be switched off under Admin → Server
+  checks. The local model is never asked for these. The check output (log lines with IP addresses removed) is
+  sent to Anthropic; set `CLAUDE_DEEP_MODEL` to use a stronger model for them than for everyday questions.
   A server that can't be reached doesn't clear its open tickets. Times, checks and ignored containers are set in Admin → Server checks. Tickets opened by the checks skip AI triage and reply drafts (the rules already set category and priority, and the requester is Rocky).
 
 **Troubleshooting actions (optional)**
@@ -202,6 +209,7 @@ is kept beside it for agents and admins, and searching finds the person by eithe
 | `ANTHROPIC_API_KEY` | empty | Use Claude for the AI features (sends ticket text to Anthropic). Empty = not used |
 | `ANTHROPIC_BASE_URL` | empty | A gateway in front of the Anthropic API, if you run one |
 | `CLAUDE_MODEL` / `CLAUDE_EFFORT` | `claude-haiku-5-5` / empty | Effort: `low` … `max`; empty = the model's default |
+| `CLAUDE_DEEP_MODEL` | empty | A stronger model (e.g. `claude-sonnet-5-5`) for first looks at check tickets and the weekly "what matters"; empty = `CLAUDE_MODEL` |
 | `CLAUDE_TIMEOUT` | 60 | Seconds before the local model is tried instead |
 | `OLLAMA_URL` | empty | e.g. `http://ollama:11434`. With no key and no URL the AI features are off |
 | `OLLAMA_MODEL` | `qwen3.5:4b` | Admin → AI assistant can download it |

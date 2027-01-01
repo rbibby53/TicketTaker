@@ -48,8 +48,10 @@ def usable() -> bool:
     return configured() and time.monotonic() >= _state["skip_until"]
 
 
-def model() -> str:
-    return get_settings().claude_model
+def model(deep: bool = False) -> str:
+    """The model for everyday questions, or (deep) the one for first looks at check tickets."""
+    s = get_settings()
+    return (s.claude_deep_model or s.claude_model) if deep else s.claude_model
 
 
 def status() -> dict:
@@ -96,7 +98,7 @@ def _client() -> anthropic.Anthropic:
                                timeout=float(s.claude_timeout), max_retries=1)
 
 
-def chat(system: str, user: str, fmt: dict) -> tuple[dict, int]:
+def chat(system: str, user: str, fmt: dict, deep: bool = False) -> tuple[dict, int]:
     """One structured question. Returns (reply object, milliseconds) or raises Unavailable."""
     from .models import utcnow
 
@@ -110,7 +112,7 @@ def chat(system: str, user: str, fmt: dict) -> tuple[dict, int]:
         _state["calls"] += 1
     t0 = time.monotonic()
     try:
-        resp = _client().messages.create(model=s.claude_model, max_tokens=MAX_TOKENS, system=system,
+        resp = _client().messages.create(model=model(deep), max_tokens=MAX_TOKENS, system=system,
                                          messages=[{"role": "user", "content": user}],
                                          output_config=output_config)
     except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as e:

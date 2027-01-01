@@ -63,6 +63,8 @@
     <div class="field"><label for="mon-ignore">Containers you stop on purpose <span class="optional">comma-separated</span></label>
       <input type="text" id="mon-ignore" name="monitor_ignore" value="{{ mon.ignore or '' }}" placeholder="e.g. krusader">
       <div class="help">These never get a ticket for being stopped.</div></div>
+    <div class="field"><label class="check mb0"><input type="checkbox" name="monitor_first_look" {% if mon.first_look %}checked{% endif %}> Add {{ bot }}'s first look to each new check ticket, and a "what matters this week" to the weekly report</label>
+      <div class="help">{% if mon.claude %}Claude reads the check's own output (container state and recent log lines, drive and space figures, site errors) and adds a work note with the likely cause and next steps. It changes nothing, and it can be wrong. That output is sent to Anthropic.{% else %}Needs Claude (<code>ANTHROPIC_API_KEY</code>); off until it is set up. The checks and their tickets work the same without it.{% endif %}</div></div>
     <div class="actions"><button class="btn primary" type="submit">Save</button></div>
   </form>
   <div class="ft">
@@ -94,6 +96,14 @@
 <details class="panel" id="weekly-report" open>
   <summary class="hd"><h2>Weekly report</h2></summary>
   <div class="bd">
+    {% if wk.last.brief %}
+    <div class="brief" id="weekly-brief">
+      <h3 class="mt0">What matters this week</h3>
+      <p>{{ wk.last.brief.headline }}</p>
+      {% if wk.last.brief.points %}<ul>{% for p in wk.last.brief.points %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}
+      <p class="muted">Written by {{ wk.last.brief.model or 'Claude' }} from the report below. It can be wrong: the report is the record.</p>
+    </div>
+    {% endif %}
     {% for srv in wk.last.report %}
     <h3 class="{{ 'mt-l' if not loop.first }}">{{ srv.server }}</h3>
     {% if srv.error %}<p class="err">Couldn't check: {{ srv.error }}</p>{% endif %}
