@@ -24,7 +24,7 @@ def page(request: Request, user: Person = Depends(require_admin), db: Session = 
     msgs = rocky.history(db, user)
     return render(request, "rocky.html", {
         "msgs": msgs, "name": assistant.name(db), "targets": list(ops.targets()), "ai": triage.enabled(db),
-        "ops_on": ops.enabled(), "busy": triage.gpu_busy() if triage.enabled(db) else None,
+        "ops_on": ops.enabled(), "busy": triage.waiting_reason() if triage.enabled(db) else None,
         "running": any(m.status == "running" for m in msgs)})
 
 
@@ -39,8 +39,9 @@ async def ask(request: Request, user: Person = Depends(require_admin)):
     form = await read_form(request)
     q = " ".join(str(form.get("q") or "").split())[:2000]
     if q:
-        if not get_settings().ollama_url:
-            raise HTTPException(400, "Ask Rocky needs the local model (OLLAMA_URL). The quick checks still work.")
+        if not get_settings().ai_configured:
+            raise HTTPException(400, "Ask Rocky needs a model (ANTHROPIC_API_KEY or OLLAMA_URL). The quick checks "
+                                     "still work.")
         await asyncio.to_thread(_in_thread, rocky.handle, user.id, q)
     return RedirectResponse("/rocky#end", status_code=303)
 

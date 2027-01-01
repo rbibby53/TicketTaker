@@ -46,7 +46,14 @@ class Settings(BaseSettings):
     public_rate_per_day: int = 20
     pow_max_number: int = 60000
 
-    # AI triage with a local Ollama server. Empty OLLAMA_URL = feature off.
+    # AI features. Either model turns them on; with both, Claude answers and the local model is the fallback.
+    # Claude (the Anthropic API): sends ticket text and check results to Anthropic. Empty key = not used.
+    anthropic_api_key: str = ""
+    anthropic_base_url: str = ""  # optional gateway in front of the API; the key is then that gateway's token
+    claude_model: str = "claude-haiku-5-5"
+    claude_effort: str = ""  # low | medium | high | xhigh | max; empty = the model's default
+    claude_timeout: int = 60
+    # A local Ollama server: nothing leaves this server.
     ollama_url: str = ""
     ollama_model: str = "qwen3.5:4b"
     ollama_timeout: int = 120
@@ -79,6 +86,14 @@ class Settings(BaseSettings):
             ZoneInfo(v)
         except (ZoneInfoNotFoundError, ValueError):
             raise ValueError(f"Unknown TIMEZONE {v!r}")
+        return v
+
+    @field_validator("claude_effort")
+    @classmethod
+    def _effort(cls, v: str) -> str:
+        v = v.lower().strip()
+        if v not in ("", "low", "medium", "high", "xhigh", "max"):
+            raise ValueError("CLAUDE_EFFORT must be low, medium, high, xhigh or max (or empty)")
         return v
 
     @field_validator("smtp_security")
@@ -131,6 +146,10 @@ class Settings(BaseSettings):
         p = Path(self.data_dir) / "attachments"
         p.mkdir(parents=True, exist_ok=True)
         return p
+
+    @property
+    def ai_configured(self) -> bool:
+        return bool(self.anthropic_api_key or self.ollama_url)
 
     @property
     def mail_enabled(self) -> bool:

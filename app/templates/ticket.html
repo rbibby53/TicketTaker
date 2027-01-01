@@ -229,7 +229,7 @@
               <button class="btn small" type="submit" name="action" value="dismiss">Dismiss</button></form>
           </div>
           {% else %}<p class="why mt-s mb0">{{ {"used": "Copied into the reply box.", "dismissed": "Dismissed.", "skipped": ""}.get(r.decision, "") }}</p>{% endif %}
-          <div class="meta">{{ r.model }} · {{ "%.1f" | format((r.duration_ms or 0) / 1000) }} s · runs on this server</div>
+          <div class="meta">{{ r.model }} · {{ "%.1f" | format((r.duration_ms or 0) / 1000) }} s · {% if (r.model or '').startswith('claude') %}Claude API{% else %}runs on this server{% endif %}</div>
         {% else %}
           <p class="why mb0">Nothing to suggest for this ticket.</p>
         {% endif %}
@@ -275,7 +275,7 @@
           {% else %}
             <p class="why mb0">{{ {"applied": "Applied", "auto": "Applied automatically", "dismissed": "Dismissed", "matched": "The ticket already matched this"}[tri.decision] }}{% if tri.decided_by %} by {{ tri.decided_by.label }}{% endif %}{% if tri.decided_at %}, {{ tri.decided_at | ago }}{% endif %}.</p>
           {% endif %}
-          <div class="meta">{{ tri.model }} · {{ "%.1f" | format((tri.duration_ms or 0) / 1000) }} s · runs on this server</div>
+          <div class="meta">{{ tri.model }} · {{ "%.1f" | format((tri.duration_ms or 0) / 1000) }} s · {% if (tri.model or '').startswith('claude') %}Claude API{% else %}runs on this server{% endif %}</div>
         {% endif %}
       </div>
     </section>
