@@ -46,7 +46,7 @@ const EDIT_EXT = ['html', 'htm', 'php', 'json', 'md', 'txt'];
 const SKIP_DIRS = ['node_modules', 'vendor', 'history', '_private', 'backups', 'backup', '.git', 'uploads', 'cache'];
 const MAX_FILE = 2_000_000;
 // requests from vulnerability scanners: excluded from a site's error report
-const PROBE = '#(wp-|wordpress|xmlrpc|\.env|\.git|phpmyadmin|cgi-bin|/\.well-known/(?!acme)|\.aws|/vendor/|/actuator|/boaform|\.sql|\.bak|/admin\.php|/config\.|\.ya?ml$|serviceaccount|service-account|appsettings|credentials|secrets?\.|auth\.json|\.key$|id_rsa|\.pem$|/setup/|/install|\.DS_Store|/server-status|/console|/telescope|/debug)#i';
+const PROBE = '#(wp-|wordpress|xmlrpc|\.env|\.git|phpmyadmin|cgi-bin|/\.well-known/(?!acme)|\.aws|/vendor/|/actuator|/boaform|\.sql|\.bak|/admin\.php|/config\.|\.ya?ml$|serviceaccount|service-account|appsettings|credentials|secrets?\.|auth\.json|\.key$|id_rsa|\.pem$|/setup/|/install|\.DS_Store|/server-status|/console|/telescope|/debug|/info\.php|phpinfo|/_profiler)#i';
 
 umask(022);
 openlog('tt-ops', 0, LOG_USER);
@@ -437,18 +437,21 @@ function site_errors(string $name): never
     $paths4 = [];
     $last5 = [];
     $probes = 0;
+    $own = 0;
     foreach (tail_lines("$logs/access.log", 12_000_000) as $l) {
-        if (!preg_match('#^\[([^\]]+)\] (\S+) \S+ \S+ "([A-Z]+) (\S+)[^"]*" (\d{3})#', $l, $m)) continue;
+        if (!preg_match('#^\[([^\]]+)\] (\S+) (\S+) \S+ "([A-Z]+) (\S+)[^"]*" (\d{3})#', $l, $m)) continue;
         if (!in_array(strtolower($m[2]), $domains, true)) continue;
         $ts = strtotime(str_replace('/', ' ', preg_replace('#^(\d+)/(\w+)/(\d+):#', '$1 $2 $3 ', $m[1])));
         if ($ts !== false && $ts < $since) continue;
-        $code = (int)$m[5];
+        $code = (int)$m[6];
+        // The server's own requests (404 tests, health checks) aren't visitors. 5xx still count: broken is broken.
+        if ($code < 500 && in_array($m[3], ['127.0.0.1', '::1'], true)) { $own++; continue; }
         $status[intdiv($code, 100) . 'xx'] = ($status[intdiv($code, 100) . 'xx'] ?? 0) + 1;
-        $path = mb_substr(strtok($m[4], '?'), 0, 160);
+        $path = mb_substr(strtok($m[5], '?'), 0, 160);
         // bot scanners (WordPress, .env, .git, …) and deliberate blocks are noise, not site problems
         if ($code === 403 || $code === 444 || preg_match(PROBE, $path)) { $probes++; continue; }
         if ($code >= 400 && $code < 500) $paths4["$code $path"] = ($paths4["$code $path"] ?? 0) + 1;
-        if ($code >= 500) $last5[] = "{$m[1]} {$m[3]} $path → $code";
+        if ($code >= 500) $last5[] = "{$m[1]} {$m[4]} $path → $code";
     }
     arsort($paths4);
     $errs = [];
@@ -471,7 +474,7 @@ function site_errors(string $name): never
     if ($paths4) $findings[] = array_sum($paths4) . " not-found / client error(s), excluding bot probes.";
     if (!$findings) $findings[] = 'No errors for this site in the last 24 h (bot probes excluded).';
     out(['ok' => true, 'site' => $name, 'domains' => $domains, 'window' => 'last 24 h', 'status' => $status,
-         'blocked_probes' => $probes, 'top_4xx' => $top4, 'recent_5xx' => array_slice($last5, -8),
+         'blocked_probes' => $probes, 'own_requests' => $own, 'top_4xx' => $top4, 'recent_5xx' => array_slice($last5, -8),
          'error_log' => array_slice($errs, -8), 'findings' => $findings]);
 }
 
