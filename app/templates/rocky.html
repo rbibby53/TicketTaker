@@ -71,7 +71,7 @@
       <input type="text" id="q" name="q" maxlength="2000" autocomplete="off" placeholder="Ask {{ name }} to check on or do something" {% if not ai %}disabled{% endif %} autofocus>
       <button class="btn primary" type="submit" {% if not ai %}disabled{% endif %}>Send</button>
     </div>
-    {% if not ai %}<p class="meta mt-s mb0">Chatting needs the local model (Admin → AI triage). The quick checks work without it.</p>{% endif %}
+    {% if not ai %}<p class="meta mt-s mb0">Chatting needs a model (Admin → AI triage). The quick checks work without it.</p>{% endif %}
     {% if running %}<span data-reload-after="5"></span>{% endif %}
   </form>
 </section>

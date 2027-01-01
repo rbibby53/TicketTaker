@@ -27,18 +27,26 @@ with or without an account; agents work tickets against SLAs and track projects 
 - Projects with owners, dates and progress; tasks with assignee, priority and due date, optionally linked to a
   ticket; tasks without a project act as a personal to-do list.
 
-**AI triage (optional, runs locally)**
-- A small model on your own [Ollama](https://ollama.com) server suggests the category, assignment group,
+**AI triage (optional: a local model, Claude, or both)**
+- A model suggests the category, assignment group,
   impact and urgency of every new portal/public ticket, with a one-line reason. Agents apply or dismiss it
   on the ticket; or Admin → AI assistant → "Apply automatically" applies it to tickets nobody has touched yet
   (the new-ticket email to agents then waits for the result, at most 3 minutes, so it reaches the right group).
 - The ticket text is treated as untrusted: the model can only pick from your own lists (enforced by a JSON
   schema while it generates and validated again), never sends email or changes state on its own, and is told
-  to ignore instructions inside tickets. Nothing leaves your server.
+  to ignore instructions inside tickets.
+- **Which model answers** is up to you. A small model on your own [Ollama](https://ollama.com) server
+  (`OLLAMA_URL`): nothing leaves your server. Claude through the Anthropic API (`ANTHROPIC_API_KEY`,
+  `claude-haiku-5-5` by default): better answers and no GPU needed, but ticket text and check results are sent
+  to Anthropic. **Both**: Claude answers, and the local model takes over whenever Claude can't (no network, an
+  API error, a spent budget, a declined request), so the features keep working during an outage. After a
+  failure Claude is left alone for 5 minutes (30 when the key is refused or the budget is spent). Every
+  suggestion and reply records the model that wrote it, and Admin → AI assistant shows both models' state.
+  `ANTHROPIC_BASE_URL` can point at a gateway that holds the real key; the key here is then that gateway's token.
 - **Shares a GPU politely**: with `AI_YIELD_GPU=true` the app watches the GPU's video encoder/decoder (used by
-  Plex/Jellyfin transcodes, never by the model). While they're busy, triage waits and the model is unloaded
-  from GPU memory; it resumes when the transcode ends. Idle models unload after `OLLAMA_KEEP_ALIVE`.
-- `python -m tools.triage_eval <model> …` compares models on sample tickets. `qwen3.5:4b` scored best
+  Plex/Jellyfin transcodes, never by the model). While they're busy, the local model is unloaded from GPU memory
+  and anything only it could answer waits (Claude, when set up, keeps answering); it resumes when the transcode ends. Idle models unload after `OLLAMA_KEEP_ALIVE`.
+- `python -m tools.triage_eval <model> …` compares local models on sample tickets. `qwen3.5:4b` scored best
   (15/16 fully right, ~1 s per ticket on a Quadro RTX 4000, ~3.7 GB of VRAM).
 
 **Assistant (optional, same local model)**
@@ -120,7 +128,7 @@ services:
     volumes:
       - ./data:/data                       # owned by uid 1000
 
-  # optional: AI triage on an NVIDIA GPU
+  # optional: AI triage on an NVIDIA GPU (alone, or as the fallback when ANTHROPIC_API_KEY is set too)
   #   add to tickettaker:  runtime: nvidia, OLLAMA_URL: "http://ollama:11434", AI_YIELD_GPU: "true",
   #                        NVIDIA_VISIBLE_DEVICES: all, NVIDIA_DRIVER_CAPABILITIES: utility
   ollama:
@@ -191,7 +199,11 @@ is kept beside it for agents and admins, and searching finds the person by eithe
 | `MAX_UPLOAD_MB` / `MAX_FILES_PER_POST` | 25 / 10 | Per file / per post |
 | `PUBLIC_RATE_PER_HOUR` / `_PER_DAY` | 5 / 20 | Public submissions per IP |
 | `BACKUP_HOUR` / `BACKUP_KEEP` | 3 / 14 | Nightly SQLite backup to `/data/backups` |
-| `OLLAMA_URL` | empty | e.g. `http://ollama:11434`; empty = AI triage off |
+| `ANTHROPIC_API_KEY` | empty | Use Claude for the AI features (sends ticket text to Anthropic). Empty = not used |
+| `ANTHROPIC_BASE_URL` | empty | A gateway in front of the Anthropic API, if you run one |
+| `CLAUDE_MODEL` / `CLAUDE_EFFORT` | `claude-haiku-5-5` / empty | Effort: `low` … `max`; empty = the model's default |
+| `CLAUDE_TIMEOUT` | 60 | Seconds before the local model is tried instead |
+| `OLLAMA_URL` | empty | e.g. `http://ollama:11434`. With no key and no URL the AI features are off |
 | `OLLAMA_MODEL` | `qwen3.5:4b` | Admin → AI assistant can download it |
 | `OLLAMA_KEEP_ALIVE` | `5m` | Unload the model after this much idle time |
 | `AI_YIELD_GPU` | false | Wait (and unload) while the GPU's video engines are busy. Needs the NVIDIA runtime with the `utility` capability in the TicketTaker container |

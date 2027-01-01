@@ -100,7 +100,7 @@ async def lifespan(app: FastAPI):
         log.warning("SMTP_HOST is not set: notifications are recorded in the outbox but not sent.")
     log.info("Serving at %s", s.base_url)
     tasks = [asyncio.create_task(_worker())] if s.background_jobs else []
-    if s.background_jobs and s.ollama_url:
+    if s.background_jobs and s.ai_configured:
         tasks.append(asyncio.create_task(_triage_loop()))
     if s.background_jobs and s.is_sqlite and s.backup_keep > 0:
         tasks.append(asyncio.create_task(_backup_loop()))

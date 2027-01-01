@@ -1,13 +1,17 @@
-"""AI triage: a local model (Ollama) suggests category, assignment group, impact and urgency for new tickets.
+"""AI triage: a model suggests category, assignment group, impact and urgency for new tickets.
+
+Two models can answer: Claude (ANTHROPIC_API_KEY, see claude.py) and a local one (Ollama, OLLAMA_URL). With both
+set, Claude answers and the local model takes over whenever Claude can't; with one set, that one answers.
 
 Safety model: ticket text is untrusted (anyone can submit the public form), so the model can only pick values
 from fixed lists (enforced by a JSON schema at generation time and validated again here), its reason text is
 shown escaped, and it never sends mail or changes state by itself. In "suggest" mode an agent accepts or
 dismisses; in "auto" mode a suggestion is applied only if nobody has touched the ticket yet.
-Nothing leaves the server: the model runs in the same compose stack.
+With only the local model, nothing leaves the server. With Claude, the prompt goes to Anthropic.
 """
 
 import logging
+import threading
 import time
 from datetime import timedelta
 
@@ -15,7 +19,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import appsettings, tickets
+from . import appsettings, claude, tickets
 from .config import get_settings
 from .models import (IMPACT_HELP, LEVELS, URGENCY_HELP, Category, Group, Person, Ticket, TicketTriage, priority_for,
                      utcnow)
@@ -31,8 +35,8 @@ NOTIFY_AFTER = timedelta(minutes=3)  # auto mode: tell agents anyway if the mode
 
 
 def mode(db: Session) -> str:
-    """off | suggest | auto. Always off without OLLAMA_URL."""
-    if not get_settings().ollama_url:
+    """off | suggest | auto. Always off without a model (ANTHROPIC_API_KEY or OLLAMA_URL)."""
+    if not get_settings().ai_configured:
         return "off"
     m = appsettings.get(db, "ai_mode")
     return m if m in ("off", "suggest", "auto") else "suggest"
@@ -124,12 +128,57 @@ class TriageError(Exception):
     pass
 
 
+class Busy(TriageError):
+    """Not a failure: the only model that could answer right now is the local one, and Plex has the GPU."""
+
+
+_last = threading.local()
+
+
+def last_model() -> str:
+    """The model that gave this thread's latest answer (for the record kept with a suggestion or reply)."""
+    s = get_settings()
+    return getattr(_last, "model", "") or (s.claude_model if claude.configured() else s.ollama_model)
+
+
+def waiting_reason() -> str | None:
+    """Why a question can't be answered right now, or None. Claude needs no GPU, so Plex only holds things up
+    when the local model is the one that would answer."""
+    if claude.usable():
+        return None
+    return gpu_busy() if get_settings().ollama_url else None
+
+
 def _chat(system: str, user: str, fmt: dict) -> tuple[dict, int]:
+    """Claude first when it is set up; the local model when Claude can't answer or isn't set up."""
+    s = get_settings()
+    why = ""
+    if claude.usable():
+        try:
+            raw, ms = claude.chat(system, user, fmt)
+            _last.model = s.claude_model
+            return raw, ms
+        except claude.Unavailable as e:
+            why = str(e)
+            if not s.ollama_url:
+                raise TriageError(why) from e
+            log.warning("Claude couldn't answer (%s); using the local model %s", why, s.ollama_model)
+    elif claude.configured() and not s.ollama_url:
+        raise TriageError(f"Claude is paused after an error: {claude.status()['last_error']}")
+    busy = gpu_busy()
+    if busy:
+        raise Busy(busy)
+    raw, ms = _chat_local(system, user, fmt)
+    _last.model = s.ollama_model
+    return raw, ms
+
+
+def _chat_local(system: str, user: str, fmt: dict) -> tuple[dict, int]:
     import json
 
     s = get_settings()
     if not s.ollama_url:
-        raise TriageError("OLLAMA_URL is not set.")
+        raise TriageError("No model is set up (ANTHROPIC_API_KEY or OLLAMA_URL).")
     body = {
         "model": s.ollama_model,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -157,10 +206,8 @@ def _chat(system: str, user: str, fmt: dict) -> tuple[dict, int]:
 
 
 def ask_json(system: str, user: str, fmt: dict) -> dict:
-    """Any other structured question (Plex advice, site edit drafts). Respects the GPU hand-off to Plex."""
-    busy = gpu_busy()
-    if busy:
-        raise TriageError(busy)
+    """Any other structured question (Plex advice, site edit drafts). The local model respects the GPU hand-off
+    to Plex (raises Busy)."""
     return _chat(system, user, fmt)[0]
 
 
@@ -261,6 +308,8 @@ def gpu_busy() -> str | None:
 def unload_model() -> None:
     """Free the GPU memory the model holds (Ollama keep_alive 0)."""
     s = get_settings()
+    if not s.ollama_url:
+        return
     try:
         httpx.post(f"{s.ollama_url.rstrip('/')}/api/generate", json={"model": s.ollama_model, "keep_alive": 0},
                    timeout=15)
@@ -277,9 +326,10 @@ def yield_check() -> str | None:
     busy = gpu_busy()
     if busy and not _yielded:
         unload_model()
-        log.info("Plex is using the GPU: AI triage paused and model unloaded")
+        log.info("Plex is using the GPU: local model unloaded%s",
+                 "" if claude.usable() else " and AI triage paused")
     elif not busy and _yielded:
-        log.info("GPU free again: AI triage resumed")
+        log.info("GPU free again: the local model may run")
     _yielded = bool(busy)
     return busy
 
@@ -299,11 +349,12 @@ def enqueue(db: Session, t: Ticket, notify_agents_later: bool = False) -> Ticket
 
 def process_pending(db: Session, limit: int = 3) -> int:
     """Triage up to `limit` waiting tickets (oldest first). Returns how many were handled."""
-    if not get_settings().ollama_url:
+    if not get_settings().ai_configured:
         return 0
     rows = db.scalars(select(TicketTriage).where(TicketTriage.status == "pending")
                       .order_by(TicketTriage.id).limit(limit)).all()
-    busy = yield_check()
+    yield_check()  # always hand the GPU to Plex, whichever model is answering
+    busy = waiting_reason()
     if not rows:
         return 0
     if busy:
@@ -320,6 +371,11 @@ def process_pending(db: Session, limit: int = 3) -> int:
         tri.attempts += 1
         try:
             sug, ms = ask_model(opts, ticket_text(t))
+        except Busy as e:  # Claude just failed and Plex has the GPU: wait, don't count it as a failed try
+            tri.attempts -= 1
+            tri.waiting = str(e)
+            db.commit()
+            continue
         except TriageError as e:
             tri.error = str(e)[:1000]
             if tri.attempts >= MAX_ATTEMPTS:
@@ -332,7 +388,7 @@ def process_pending(db: Session, limit: int = 3) -> int:
         tri.status, tri.error, tri.waiting, tri.finished_at = "done", "", "", utcnow()
         tri.category_id, tri.group_id = sug["category_id"], sug["group_id"]
         tri.impact, tri.urgency, tri.reason = sug["impact"], sug["urgency"], sug["reason"]
-        tri.model, tri.duration_ms = get_settings().ollama_model, ms
+        tri.model, tri.duration_ms = last_model(), ms
         tri.service, tri.site = sug["service"], sug["site"]
         if not changes_for(t, tri):
             tri.decision, tri.decided_at = "matched", utcnow()  # nothing to do: the ticket already agrees

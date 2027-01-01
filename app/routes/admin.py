@@ -303,6 +303,8 @@ def ai_page(request: Request, user: Person = Depends(require_admin), db: Session
     from .. import triage
     from ..models import TicketTriage
 
+    from .. import claude
+
     status = triage.server_status() if get_settings().ollama_url else None
     rows = db.scalars(select(TicketTriage).where(TicketTriage.status != "pending")
                       .order_by(TicketTriage.id.desc()).limit(25)).all()
@@ -320,6 +322,7 @@ def ai_page(request: Request, user: Person = Depends(require_admin), db: Session
     return render(request, "admin/ai.html", {"asst": asst,
         "mode": triage.mode(db), "saved_mode": appsettings.get(db, "ai_mode"), "status": status, "rows": rows,
         "counts": counts, "done": done, "pending": pending, "pull": _pull_state, "busy": triage.gpu_busy(),
+        "claude": claude.status(),
         "median_ms": times[len(times) // 2] if times else None, "s": get_settings(),
         "test": request.session.pop("ai_test", None)})
 
@@ -452,10 +455,12 @@ async def ai_test(request: Request, user: Person = Depends(require_admin), db: S
                impact=3, urgency=3, access_salt="-")
     opts = triage.options(db)
     try:
-        sug, ms = await asyncio.to_thread(triage.ask_model, opts, triage.ticket_text(t))
+        # the model's name is remembered per thread, so read it in the thread that asked
+        (sug, ms), model = await asyncio.to_thread(
+            lambda: (triage.ask_model(opts, triage.ticket_text(t)), triage.last_model()))
         cat = db.get(Category, sug["category_id"]) if sug["category_id"] else None
         grp = db.get(Group, sug["group_id"])
-        request.session["ai_test"] = {"title": t.title, "ok": True, "ms": ms, "category": cat.name if cat else "No match",
+        request.session["ai_test"] = {"title": t.title, "ok": True, "ms": ms, "model": model, "category": cat.name if cat else "No match",
                                       "group": grp.name, "impact": sug["impact"], "urgency": sug["urgency"],
                                       "priority": priority_for(sug["impact"], sug["urgency"]), "reason": sug["reason"]}
     except triage.TriageError as e:

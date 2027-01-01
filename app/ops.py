@@ -254,11 +254,11 @@ def rule_advice(res: dict) -> dict:
 
 def advise_plex(db: Session, run: OpsRun, res: dict) -> dict:
     """Let the model read the health result next to the ticket and suggest restart / update / nothing.
-    Falls back to simple rules when the model is off, busy (Plex transcoding) or fails."""
+    Falls back to simple rules when the model is off, has to wait (the local model while Plex transcodes) or fails."""
     from . import triage
 
     base = rule_advice(res)
-    if not triage.enabled(db) or triage.gpu_busy() or not run.ticket_id:
+    if not triage.enabled(db) or triage.waiting_reason() or not run.ticket_id:
         return base | {"by": "rules"}
     t = db.get(Ticket, run.ticket_id)
     compact = {k: res.get(k) for k in ("container", "health", "installed", "newest_beta", "update_available",

@@ -17,11 +17,14 @@ def app_env(tmp_path, monkeypatch):
     monkeypatch.setenv("POW_MAX_NUMBER", "1000")
     monkeypatch.setenv("BASE_URL", "http://testserver")
     monkeypatch.setenv("SMTP_HOST", "")
-    from app import config, db, guard
+    for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"):
+        monkeypatch.delenv(k, raising=False)
+    from app import claude, config, db, guard
 
     config.get_settings.cache_clear()
     db.reset_engine()
     guard.reset()
+    claude.reset()
     monkeypatch.setattr(guard, "MIN_FILL_SECONDS", 0)
     yield tmp_path
     db.reset_engine()

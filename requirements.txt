@@ -12,3 +12,4 @@ pydantic==2.14.4
 pydantic-settings==2.16.4
 markdown-it-py==4.4.0
 nh3==0.3.8
+anthropic==2.25.0

@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.4.0 — 2027-01-01
+
+AI assistant
+
+- **Claude can answer, with the local model as the fallback.** Set `ANTHROPIC_API_KEY` and triage, the
+  assistant's answers and drafts, Plex advice and Ask Rocky go to Claude (`claude-haiku-5-5` unless
+  `CLAUDE_MODEL` says otherwise). If Claude can't answer (no network, an API error, a spent budget, a declined
+  request) the local Ollama model answers instead, and Claude is left alone for a few minutes. Without a key
+  nothing changes. Claude alone, without a local model, works too.
+- Claude doesn't need the GPU, so a Plex transcode no longer holds the AI features up while Claude is
+  answering. The local model still gives its GPU memory to Plex.
+- Each suggestion and reply shows the model that wrote it and whether it ran on this server or through the
+  Claude API. Admin → AI assistant shows Claude's state, its last error and what takes over.
+- **Privacy:** with a key set, ticket text (public form included) and server check results are sent to
+  Anthropic. With only the local model, nothing leaves the server, as before.
+- `ANTHROPIC_BASE_URL` can point at a gateway that holds the real key and a budget.
+- The sign-in library now uses `httpx2` (it came with the Anthropic SDK and is the library's preferred
+  client). Sign-in behaves the same.
+
 ## 1.3.0 — 2026-12-27
 
 - **People are found by nickname or full name.** Someone shown by their nickname keeps their full name from

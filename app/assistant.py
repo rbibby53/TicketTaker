@@ -9,7 +9,7 @@ For every new portal/public ticket, after triage:
    KB articles, similar past tickets, Plex health/log results and the website's recent errors. Agents use it or not.
 
 Same safety rules as triage: the ticket is data, not instructions; answers can only link our own KB (other URLs
-are removed); the model runs locally and gives way to Plex on the GPU.
+are removed); the local model gives way to Plex on the GPU (Claude, when set up, doesn't need it).
 """
 
 import json
@@ -83,7 +83,7 @@ def process_pending(db: Session, limit: int = 2) -> int:
         if t is None:
             db.delete(r)
             continue
-        busy = triage.gpu_busy()
+        busy = triage.waiting_reason()
         if busy:
             r.waiting = busy
             db.commit()
@@ -96,6 +96,11 @@ def process_pending(db: Session, limit: int = 2) -> int:
         try:
             work(db, t, r)
             r.status, r.waiting, r.error, r.finished_at = "done", "", "", utcnow()
+        except triage.Busy as e:  # Claude just failed and Plex has the GPU: wait, don't count it as a failed try
+            r.attempts -= 1
+            r.waiting = str(e)
+            db.commit()
+            continue
         except triage.TriageError as e:
             r.error = str(e)[:1000]
             if r.attempts >= MAX_ATTEMPTS:
@@ -200,7 +205,7 @@ def work(db: Session, t: Ticket, r: AssistantReply) -> None:
         draft(db, t, r, me)
     else:
         r.decision = r.decision or "skipped"
-    r.model = get_settings().ollama_model
+    r.model = triage.last_model()
     r.duration_ms = int((time.monotonic() - t0) * 1000)
 
 
@@ -264,7 +269,7 @@ def try_answer(db: Session, t: Ticket, me: str) -> AssistantReply | None:
     tickets.log(db, b, f"{me} answered with {art.number} (automatic)", ticket=t)
     tickets.notify_public_update(db, t, b, c, f"New reply on {t.number}")
     rec = AssistantReply(ticket_id=t.id, kind="answer", status="done", decision="answered", body=text,
-                         kb_article_id=art.id, comment_id=c.id, model=get_settings().ollama_model,
+                         kb_article_id=art.id, comment_id=c.id, model=triage.last_model(),
                          finished_at=utcnow(), evidence_json=json.dumps(items), cited_json=json.dumps([art.number]))
     db.add(rec)
     db.flush()

@@ -135,7 +135,7 @@ def main(argv=None) -> int:
     c.add_argument("arg", nargs="?", help="container name or site domain")
     c.add_argument("--server", default="both")
     c.add_argument("--json", action="store_true")
-    a = sub.add_parser("ask", help="ask in plain words (uses the local model)")
+    a = sub.add_parser("ask", help="ask in plain words (uses the model: Claude, or the local one)")
     a.add_argument("question", nargs="+")
     a.add_argument("--yes", action="store_true", help="confirm a proposed change")
     a.add_argument("--json", action="store_true")
@@ -145,8 +145,8 @@ def main(argv=None) -> int:
         return 1
     if args.cmd == "check":
         return cmd_check(args)
-    if not triage.get_settings().ollama_url:
-        print("ask needs OLLAMA_URL; use check", file=sys.stderr)
+    if not triage.get_settings().ai_configured:
+        print("ask needs a model (ANTHROPIC_API_KEY or OLLAMA_URL); use check", file=sys.stderr)
         return 1
     return cmd_ask(args)
 

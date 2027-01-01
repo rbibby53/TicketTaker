@@ -109,12 +109,15 @@ def handle(db: Session, me: Person, question: str) -> None:
     """One admin message → one assistant turn (sync; read-only checks take seconds)."""
     db.add(RockyMessage(person_id=me.id, role="user", text=question[:2000]))
     db.commit()
-    busy = triage.gpu_busy()
+    busy = triage.waiting_reason()
     if busy:
         say(db, me, f"{busy} I'm staying off the GPU until it's done. The quick checks above still work without me.")
         return
     try:
         p = plan(db, me, question)
+    except triage.Busy as e:
+        say(db, me, f"{e} I'm staying off the GPU until it's done. The quick checks above still work without me.")
+        return
     except triage.TriageError as e:
         say(db, me, f"I couldn't think that through: {e}")
         return
@@ -337,7 +340,7 @@ def quick(db: Session, me: Person, act: str, server: str) -> None:
         return
     db.add(RockyMessage(person_id=me.id, role="user", text=f"{LABEL[act]} ({server if server != 'both' else 'both servers'})"))
     db.commit()
-    run_checks(db, me, act, server, {}, intro="Here's what I found:", explain=not triage.gpu_busy())
+    run_checks(db, me, act, server, {}, intro="Here's what I found:", explain=not triage.waiting_reason())
 
 
 def resolve_container(target: str, name: str) -> str | None:
