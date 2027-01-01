@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import appsettings, backup, mail, weekly
+from .. import appsettings, backup, claude, mail, weekly
 from ..auth import require_admin, verify_csrf
 from ..catalog import clean_fields
 from ..config import get_settings
@@ -366,7 +366,8 @@ def checks_page(request: Request, user: Person = Depends(require_admin), db: Ses
         site_map = ops.sites(refresh=True)
         opsx = {"ping": ops.ping_all(), "auto": appsettings.get(db, "ops_auto_checks"),
                 "sites": {tg: sorted(k for k, v in site_map.items() if v["target"] == tg) for tg in ops.targets()}}
-    mon = {k: appsettings.get(db, f"monitor_{k}") for k in ("enabled", "time", "checks", "ignore", "last")}
+    mon = {k: appsettings.get(db, f"monitor_{k}") for k in ("enabled", "time", "checks", "ignore", "last", "first_look")}
+    mon["claude"] = claude.configured()
     wk = {k: appsettings.get(db, f"weekly_{k}") for k in ("enabled", "day", "time", "last")}
 
     def at(last):  # summaries store naive UTC ISO times; the `local` filter shows them in the app's time zone
@@ -389,6 +390,7 @@ async def ai_monitor_save(request: Request, user: Person = Depends(require_admin
     form = await read_form(request)
     tm = str(form.get("monitor_time") or "05:30")
     appsettings.put(db, "monitor_enabled", form.get("monitor_enabled") == "on")
+    appsettings.put(db, "monitor_first_look", form.get("monitor_first_look") == "on")
     appsettings.put(db, "monitor_time", tm if _re.match(r"^([01]\d|2[0-3]):[0-5]\d$", tm) else "05:30")
     appsettings.put(db, "monitor_checks", [c for c in form.getlist("monitor_checks") if c in ("server", "containers", "sites")])
     appsettings.put(db, "monitor_ignore", ", ".join(x.strip() for x in str(form.get("monitor_ignore") or "").split(",")

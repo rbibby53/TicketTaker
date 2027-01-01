@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     anthropic_base_url: str = ""  # optional gateway in front of the API; the key is then that gateway's token
     claude_model: str = "claude-haiku-5-5"
+    claude_deep_model: str = ""  # for first looks at check tickets and the weekly brief; empty = claude_model
     claude_effort: str = ""  # low | medium | high | xhigh | max; empty = the model's default
     claude_timeout: int = 60
     # A local Ollama server: nothing leaves this server.

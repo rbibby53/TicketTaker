@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.5.0 — 2027-01-01
+
+### Added
+
+- **Rocky's first look at check tickets.** When the nightly or weekly check opens a ticket, Claude reads the
+  check's own output (container state and recent log lines, Plex and site findings, drive and space figures) and
+  adds a work note: the likely cause with a confidence, what points to it, suggested next steps, whether Rocky
+  could restart something on request, and what to watch for. The checks keep their fixed rules: a first look never
+  opens, closes or changes a ticket, and nothing on a server is changed. New tickets only, at most six per run.
+- **"What matters this week"** at the top of the weekly report and its email: a headline and up to five points
+  written by Claude from that week's findings. The report below it stays the record.
+- `CLAUDE_DEEP_MODEL`: an optional stronger model for these two (empty = `CLAUDE_MODEL`).
+- Admin → Server checks has a switch for both. They need Claude (`ANTHROPIC_API_KEY`); the local model is never
+  asked for a first look. Without Claude, or while it can't be reached, the checks work exactly as before.
+
+### Privacy
+
+- With the switch on, check output (log lines with IP addresses already removed, container and drive names) goes to
+  Anthropic, or to the gateway set in `ANTHROPIC_BASE_URL`.
+
 ## 1.4.0 — 2027-01-01
 
 AI assistant

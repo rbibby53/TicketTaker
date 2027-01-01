@@ -24,6 +24,7 @@ DEFAULTS: dict[str, Any] = {
     "monitor_enabled": True,  # Rocky's nightly check (needs OPS_TARGETS)
     "monitor_time": "05:30",  # local time; after the nightly backups/updates (Ryan, 2026-11-28)
     "monitor_checks": ["server", "containers", "sites"],  # downloads deliberately not ticketed (Ryan)
+    "monitor_first_look": True,  # Claude adds a first look to each new check ticket (needs ANTHROPIC_API_KEY)
     "monitor_ignore": "",  # comma-separated container names stopped on purpose
     "monitor_last": None,
     "monitor_last_date": None,
