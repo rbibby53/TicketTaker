@@ -222,3 +222,75 @@ def test_only_our_links_is_not_fooled_by_lookalike_hosts(app_env):
                 "https://evil.example/x"):
         assert assistant._only_our_links(f"Sign in at {bad} now") == "Sign in at (link removed) now"
     assert "evil.example" not in assistant._only_our_links("Sign in [here](//evil.example/login) now")
+
+
+# ------------------------------------------------------------------ knowledge-base drafts from resolved tickets
+
+
+def _resolved(client, anon, dbs, notes="The TV was on weak Wi-Fi. Moved it to the wired port and the buffering stopped."):
+    from app import tickets as tk
+
+    submit_public(anon, title="Plex buffering on the TV", description="Buffering every few minutes, I'm pat@example.com.",
+                  email="pat@example.com")
+    t = dbs.scalars(select(Ticket).order_by(Ticket.id.desc())).first()
+    tk.apply(dbs, t, None, {"state": "resolved", "resolution_code": "solved", "resolution_notes": notes})
+    dbs.commit()
+    return t
+
+
+def _kb_reply(llm, **over):
+    real = llm.__call__
+
+    def fake(url, json=None, timeout=None):
+        if json and "worth" in json.get("format", {}).get("properties", {}):
+            llm.calls.append(json)
+            out = {"worth": True, "why": "", "title": "Plex buffers on a TV that is on Wi-Fi",
+                   "summary": "Move the TV to a wired port.", "category": "General",
+                   "body": "## Problem\nVideo stops to buffer every few minutes.\n\n## Fix\n1. Plug the TV into the "
+                           "wired port.\n2. Play the video again.\n\nAsk pat@example.com or see https://evil.example/x"}
+            out.update(over)
+            return httpx.Response(200, json={"message": {"content": __import__("json").dumps(out)}},
+                                  request=httpx.Request("POST", url))
+        return real(url, json=json, timeout=timeout)
+
+    return fake
+
+
+def test_kb_draft_from_resolved_ticket_is_a_private_draft(client, anon, dbs, llm, monkeypatch):
+    monkeypatch.setattr(triage.httpx, "post", _kb_reply(llm))
+    login(client)
+    t = _resolved(client, anon, dbs)
+    page = client.get(f"/tickets/{t.number}").text
+    assert "Draft a knowledge-base article" in page
+    r = client.post(f"/tickets/{t.number}/kb-draft", data={"csrf": csrf_of(client.get(f"/tickets/{t.number}").text)},
+                    follow_redirects=False)
+    assert r.status_code == 303 and "/kb/KB" in r.headers["location"] and r.headers["location"].endswith("/edit")
+    a = dbs.scalars(select(KbArticle).order_by(KbArticle.id.desc())).first()
+    assert a.state == "draft" and a.visibility == "agents" and a.published_at is None
+    assert "wired port" in a.body and "pat@example.com" not in a.body and "evil.example" not in a.body
+    sent = llm.calls[-1]["messages"][1]["content"]
+    assert "pat@example.com" not in sent and "wired port" in sent  # addresses are cut before the model sees them
+    assert anon.get(f"/kb/{a.number}").status_code in (303, 403, 404)  # not public
+    assert f"Drafted {a.number}" in client.get(f"/tickets/{t.number}").text
+
+
+def test_kb_draft_says_no_when_the_ticket_teaches_nothing(client, anon, dbs, llm, monkeypatch):
+    monkeypatch.setattr(triage.httpx, "post", _kb_reply(llm, worth=False, why="It fixed itself."))
+    login(client)
+    t = _resolved(client, anon, dbs, notes="Went away by itself.")
+    before = dbs.query(KbArticle).count()
+    r = client.post(f"/tickets/{t.number}/kb-draft", data={"csrf": csrf_of(client.get(f"/tickets/{t.number}").text)})
+    assert "No article drafted: It fixed itself." in r.text
+    assert dbs.query(KbArticle).count() == before
+
+
+def test_kb_draft_needs_a_resolved_ticket_and_an_agent(client, anon, dbs, llm):
+    login(client)
+    submit_public(anon, title="Printer offline", description="It says offline.", email="sam@example.com")
+    t = dbs.scalars(select(Ticket).order_by(Ticket.id.desc())).first()
+    assert "Draft a knowledge-base article" not in client.get(f"/tickets/{t.number}").text
+    r = client.post(f"/tickets/{t.number}/kb-draft", data={"csrf": csrf_of(client.get(f"/tickets/{t.number}").text)})
+    assert r.status_code == 400
+    mine = csrf_of(anon.get(f"/t/{t.number}").text)  # the requester, signed out: a valid form token but not an agent
+    assert anon.post(f"/tickets/{t.number}/kb-draft", data={"csrf": mine},
+                     follow_redirects=False).status_code in (303, 401, 403)

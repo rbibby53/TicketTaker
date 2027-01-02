@@ -411,6 +411,36 @@ async def ticket_assistant(number: str, request: Request, user: Person = Depends
     return RedirectResponse(f"/tickets/{t.number}", status_code=303)
 
 
+@router.post("/tickets/{number}/kb-draft", dependencies=[Depends(verify_csrf)])
+async def ticket_kb_draft(number: str, request: Request, user: Person = Depends(require_agent),
+                          db: Session = Depends(get_db)):
+    """Write a knowledge-base draft from a resolved ticket (agents only, never published by itself)."""
+    from .. import kbdraft, triage
+
+    t = _ticket(db, number)
+    if not triage_enabled(db):
+        raise HTTPException(400, "The AI is off.")
+    if not kbdraft.can_draft(t):
+        raise HTTPException(400, "Only a resolved ticket with resolution notes can become an article.")
+    try:
+        a = kbdraft.from_ticket(db, t, user)
+    except kbdraft.NothingToWrite as e:
+        db.rollback()
+        flash(request, f"No article drafted: {e}", "error")
+        return RedirectResponse(f"/tickets/{t.number}", status_code=303)
+    except triage.Busy as e:
+        db.rollback()
+        flash(request, f"{e} Try again in a while.", "error")
+        return RedirectResponse(f"/tickets/{t.number}", status_code=303)
+    except triage.TriageError as e:
+        db.rollback()
+        flash(request, f"The AI couldn't write a draft: {e}", "error")
+        return RedirectResponse(f"/tickets/{t.number}", status_code=303)
+    db.commit()
+    flash(request, f"{a.number} is an AI draft from {t.number}, visible to agents only. Check every step before you publish it.")
+    return RedirectResponse(f"/kb/{a.number}/edit", status_code=303)
+
+
 def triage_enabled(db: Session) -> bool:
     from .. import triage
 

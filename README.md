@@ -84,6 +84,9 @@ with or without an account; agents work tickets against SLAs and track projects 
   open tickets the same way. A report covering everything is emailed to every admin and kept under Admin → Server checks.
 - Closing a ticket while the problem is still there means "accepted": no new ticket until the problem goes away
   and comes back. Counters that only grow (reallocated sectors, CRC errors) open a new ticket when the number rises.
+- **Knowledge-base drafts from resolved tickets.** "Draft a knowledge-base article" on a resolved ticket writes a
+  general how-to from the ticket, its conversation and the resolution. It is saved as a draft for agents only and
+  opens in the editor: a person checks it and decides who may read it. Nothing is published automatically.
 - **Rocky's first look (optional, needs Claude).** The checks decide what is a problem with fixed rules; with
   `ANTHROPIC_API_KEY` set, Claude then reads the check's own output for each *new* ticket and adds a work note: the
   likely cause with a confidence, what points to it, next steps, whether Rocky could restart something if you ask,

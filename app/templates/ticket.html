@@ -131,6 +131,13 @@
     <section class="panel">
       <div class="hd"><h2>Resolution</h2><span class="muted">{{ RESOLUTION_CODES.get(t.resolution_code, "") }}</span></div>
       <div class="bd prose">{{ t.resolution_notes | md }}</div>
+      {% if ai.enabled %}
+      <div class="bd">
+        <form method="post" action="/tickets/{{ t.number }}/kb-draft" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+          <button class="btn small" type="submit">Draft a knowledge-base article</button></form>
+        <span class="meta">AI draft from this ticket, saved for agents only. You check and publish it.</span>
+      </div>
+      {% endif %}
     </section>
     {% endif %}
 

@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.6.0 — 2027-01-01
+
+### Added
+
+- **Draft a knowledge-base article from a resolved ticket.** A resolved or closed ticket with resolution notes has
+  a "Draft a knowledge-base article" button (agents, when the AI is on). The model reads the ticket, the last
+  twelve comments and the resolution and writes a general how-to: the problem, then the fix as steps. It is
+  saved as a **draft visible to agents only** and opens in the editor; nothing is published and nobody is
+  notified. When the ticket teaches nothing (a one-off, something that fixed itself) no article is made and the
+  reason is shown. The ticket's history records the draft.
+- E-mail addresses are cut from the text before it is sent and from the draft; links to other sites are removed.
+  The prompt asks for no names, ticket numbers or server details, but read the draft before publishing: that part
+  is the model's judgment, not a filter.
+- Uses Claude when it is set up, the local model otherwise (and waits for Plex like every other AI feature).
+
 ## 1.5.0 — 2027-01-01
 
 ### Added
